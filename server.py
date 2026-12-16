@@ -41,6 +41,9 @@ STATIC = HERE / "static"
 CERT = Path(os.environ.get("TL_CERT_PATH", str(HERE / "cert.pem")))
 KEY = Path(os.environ.get("TL_KEY_PATH", str(HERE / "key.pem")))
 AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET_PATH", str(HERE / ".auth_secret")))
+# Set TL_AUTH=0 (or --no-auth) to disable built-in Basic-auth/cookie auth
+# (e.g. when authentication is handled by a reverse proxy).
+AUTH_ENABLED = os.environ.get("TL_AUTH", "1").strip().lower() not in ("0", "false", "no", "off", "")
 
 TL_USER = os.environ.get("TL_USER", "admin")
 TL_PASS = os.environ.get("TL_PASS", "tapo")
@@ -483,7 +486,7 @@ def _secret() -> bytes:
     return s
 
 
-_SECRET = _secret()
+_SECRET = _secret() if AUTH_ENABLED else b""
 
 
 def auth_token() -> str:
@@ -504,7 +507,7 @@ def is_authed(request: web.Request) -> bool:
 
 @web.middleware
 async def auth_mw(request: web.Request, handler):
-    if not is_authed(request):
+    if AUTH_ENABLED and not is_authed(request):
         return web.Response(
             status=401,
             text="Auth required",
@@ -602,8 +605,9 @@ async def motion_loop() -> None:
 async def index(request: web.Request) -> web.StreamResponse:
     resp = web.FileResponse(STATIC / "index.html")
     resp.headers["Cache-Control"] = "no-cache"
-    resp.set_cookie("tl_auth", auth_token(), httponly=True, samesite="Lax",
-                    secure=request.secure, max_age=86400 * 30)
+    if AUTH_ENABLED:
+        resp.set_cookie("tl_auth", auth_token(), httponly=True, samesite="Lax",
+                        secure=request.secure, max_age=86400 * 30)
     return resp
 
 
@@ -990,7 +994,7 @@ async def _cleanup(app: web.Application) -> None:
 
 
 def make_app() -> web.Application:
-    app = web.Application(middlewares=[auth_mw], client_max_size=1024 * 1024)
+    app = web.Application(middlewares=[auth_mw] if AUTH_ENABLED else [], client_max_size=1024 * 1024)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     app.router.add_get("/", index)
@@ -1026,7 +1030,11 @@ async def main() -> None:
     parser.add_argument("--port-ssl", type=int, default=5443, help="HTTPS port")
     parser.add_argument("--no-http", action="store_true")
     parser.add_argument("--no-https", action="store_true")
+    parser.add_argument("--no-auth", action="store_true")
     args = parser.parse_args()
+    global AUTH_ENABLED
+    if args.no_auth:
+        AUTH_ENABLED = False
     https_enabled = not args.no_https and os.environ.get("TL_HTTPS", "1").strip().lower() not in ("0", "false", "no", "off", "")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

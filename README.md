@@ -22,6 +22,9 @@ To turn HTTPS off completely, set `TL_HTTPS=0` in `.env` (and drop the `TL_CERT_
 `TL_KEY_PATH` env lines + cert mount from the compose); only the HTTP port is then opened.
 Caveat: browsers only allow the microphone in a secure context, so push-to-talk needs either
 that HTTPS listener, a `localhost` origin, or an HTTPS reverse proxy in front of :5000.
+
+Built-in auth (HTTP Basic + cookie) can be disabled with `TL_AUTH=0` in `.env` (or `--no-auth`)
+if an authenticating reverse proxy sits in front — all routes are then open.
 - Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE)
 
 ## Features
