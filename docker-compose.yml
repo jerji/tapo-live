@@ -21,7 +21,6 @@ services:
 
   tapo-live:
     image: ghcr.io/jerji/tapo-live:latest
-    build: .
     container_name: tapo-live
     restart: unless-stopped
     network_mode: host
