@@ -9,7 +9,7 @@ WORKDIR /app
 COPY server.py ./
 COPY static ./static
 
-RUN pip install --no-cache-dir aiohttp python-onvif-zeep pytapo
+RUN pip install --no-cache-dir aiohttp==3.14.5 onvif-zeep==0.2.12 pytapo==3.4.18
 
 ENV PYTHONUNBUFFERED=1 \
     TL_CERT=/data/cert.pem \

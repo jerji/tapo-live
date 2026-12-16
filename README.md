@@ -70,10 +70,10 @@ listens on :5000 / :5443). `docker compose pull` then `docker compose up -d` upd
 
 ## Deploy without Docker (systemd)
 
-Requirements: Python 3.11 venv with `aiohttp`, `python-onvif-zeep`, `pytapo`; `ffmpeg`; go2rtc binary at `/opt/go2rtc/go2rtc`.
+Requirements: Python 3.11 venv with `aiohttp`, `onvif-zeep`, `pytapo`; `ffmpeg`; go2rtc binary at `/opt/go2rtc/go2rtc`.
 
 ```bash
-python3 -m venv venv && venv/bin/pip install aiohttp python-onvif-zeep pytapo
+python3 -m venv venv && venv/bin/pip install aiohttp onvif-zeep pytapo
 cp deploy/config.env.example config.env && chmod 600 config.env    # fill in creds
 cp deploy/go2rtc.yaml.example /opt/go2rtc/go2rtc.yaml               # fill in hash + IPs
 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 825 \
