@@ -38,8 +38,9 @@ from aiohttp import ClientSession, WSMsgType, web
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-CERT = HERE / "cert.pem"
-KEY = HERE / "key.pem"
+CERT = Path(os.environ.get("TL_CERT", str(HERE / "cert.pem")))
+KEY = Path(os.environ.get("TL_KEY", str(HERE / "key.pem")))
+AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET", str(HERE / ".auth_secret")))
 
 TL_USER = os.environ.get("TL_USER", "admin")
 TL_PASS = os.environ.get("TL_PASS", "tapo")
@@ -473,7 +474,7 @@ log = logging.getLogger("tapo-live")
 
 
 def _secret() -> bytes:
-    path = HERE / ".auth_secret"
+    path = AUTH_SECRET_FILE
     if path.exists():
         return path.read_bytes().strip()
     s = secrets.token_hex(32).encode()

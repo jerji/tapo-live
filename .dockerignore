@@ -1,0 +1,14 @@
+.git
+.gitignore
+.dockerignore
+.env
+.env.example
+config.env
+*.log
+__pycache__
+cert.pem
+key.pem
+.auth_secret
+deploy
+data
+README.md

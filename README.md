@@ -48,7 +48,27 @@ motion: ffmpeg ─▶ rtsp://127.0.0.1:8554/tapo_sd (720p) ─▶ 4fps 160×90 g
 - `/root/tapo-live/.auth_secret` — HMAC secret for the `tl_auth` cookie (0600) — not in git
 - `deploy/` — sanitized examples: `config.env.example`, `go2rtc.yaml.example`, both systemd units
 
-## Deploy
+## Deploy with Docker Compose
+
+```bash
+git clone https://github.com/jerji/tapo-live.git
+cd tapo-live
+cp .env.example .env && chmod 600 .env          # fill in TL_* and CAM_* creds
+cp deploy/go2rtc.yaml.example go2rtc.yaml       # fill in cloud-password hash + <host-ip>
+mkdir -p data
+openssl req -x509 -newkey rsa:2048 -nodes -keyout data/key.pem -out data/cert.pem -days 825 \
+  -subj "/CN=tapo-live" -addext "subjectAltName=IP:<host-ip>,IP:127.0.0.1,DNS:localhost"
+docker compose up -d --build
+docker compose logs -f
+```
+
+Two services, both `network_mode: host`: `go2rtc` (`alexxit/go2rtc:1.10.0`, config mounted at
+`/config/go2rtc.yaml` → API/RTSP on 127.0.0.1, WebRTC on :8555) and `tapo-live` (built from
+`Dockerfile`, `./data` mounted at `/data` for `cert.pem`, `key.pem` and the cookie secret,
+listens on :5000 / :5443). `docker compose pull` then `docker compose up -d` updates go2rtc;
+`docker compose build --pull && docker compose up -d` rebuilds tapo-live.
+
+## Deploy without Docker (systemd)
 
 Requirements: Python 3.11 venv with `aiohttp`, `python-onvif-zeep`, `pytapo`; `ffmpeg`; go2rtc binary at `/opt/go2rtc/go2rtc`.
 
