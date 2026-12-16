@@ -526,6 +526,8 @@ motion = {
     "triggers": 0,
 }
 subs: set[asyncio.Queue] = set()
+subs_last = 0.0          # last time a UI page was connected (SSE /api/events)
+IDLE_GRACE = 30.0        # keep the motion stream this long after the last viewer leaves
 
 
 def broadcast(msg: dict) -> None:
@@ -550,9 +552,21 @@ def frame_score(a: bytes, b: bytes) -> tuple[float, float]:
 
 async def motion_loop() -> None:
     """Pull the 720p sub-stream through go2rtc's local RTSP server and diff frames."""
+    global subs_last
     nbytes = FRAME_W * FRAME_H
     delay = 2.0  # reconnect backoff when the stream/camera is down (2 -> 30 s)
     while True:
+        # Motion detection pulls the camera's 720p substream continuously — only keep
+        # it alive while a UI page is open (SSE /api/events). With nobody watching (or
+        # after IDLE_GRACE), don't touch the camera at all.
+        if subs:
+            subs_last = time.time()
+        elif time.time() - subs_last > IDLE_GRACE:
+            if motion["active"]:
+                motion["active"] = False
+            delay = 2.0
+            await asyncio.sleep(2)
+            continue
         proc = None
         got_frames = False
         try:
