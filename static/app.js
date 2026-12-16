@@ -26,6 +26,9 @@ class TapoPlayer {
     this.talking = false;
     this.pendingCandidates = [];
     this._candLines = [0];
+    this.failCount = 0;
+    this.httpMode = false;
+    this.httpTimer = 0;
   }
 
   _emit(state, detail) { try { this.onState(state, detail); } catch (e) {} }
@@ -33,12 +36,15 @@ class TapoPlayer {
   setQuality(src) {
     if (this.src === src) return;
     this.src = src;
-    if (this.want) { this._emit('connecting'); this._start(); }
+    if (this.want) {
+      if (this.httpMode) this._startHttp();
+      else { this._emit('connecting'); this._start(); }
+    }
   }
 
   connect() {
     this.want = true;
-    if (!this.ws && !this.pc) this._start();
+    if (!this.ws && !this.pc && !this.httpMode) { this.failCount = 0; this.backoff = 800; this._start(); }
   }
 
   disconnect() {
@@ -57,6 +63,16 @@ class TapoPlayer {
   _teardown() {
     this.run++;
     clearInterval(this.watchTimer);
+    clearTimeout(this.httpTimer);
+    if (this.httpMode) {
+      this.httpMode = false;
+      try {
+        this.video.onplaying = this.video.onerror = this.video.onended = null;
+        this.video.pause();
+        this.video.removeAttribute('src');
+        this.video.load();
+      } catch (e) {}
+    }
     try { closeMicGraph(); } catch (e) {}
     try { closeListenGraph(); } catch (e) {}
     if (this.ws) { const ws = this.ws; this.ws = null; try { ws.onclose = null; ws.close(); } catch (e) {} }
@@ -90,9 +106,53 @@ class TapoPlayer {
 
   _fail() {
     if (!this.want) { this._teardown(); this._emit('idle'); return; }
+    this.failCount = (this.failCount || 0) + 1;
+    if (this.failCount >= 2) { this._startHttp(); return; }
     this._teardown();
     this._emit('reconnecting');
     this._scheduleRetry();
+  }
+
+  // Fallback when WebRTC can't connect (no reachable UDP/TCP 8555 e.g. remote
+  // client behind the HTTPS proxy, or a browser without H264): stream go2rtc's fMP4
+  // through the tapo-live HTTP API (/api/stream) — same HTTPS origin, ~1 s latency,
+  // video+audio, but no push-to-talk.
+  _startHttp() {
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.httpTimer);
+    this._teardown();
+    if (!this.want) return;
+    this.httpMode = true;
+    const run = this.run;
+    const v = this.video;
+    this._emit('connecting');
+    v.srcObject = null;
+    v.src = `/api/stream?src=${encodeURIComponent(this.src)}`;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.onplaying = () => { if (this.httpMode && this.run === run) { this.connected = true; this._emit('live'); } };
+    v.onerror = v.onended = () => {
+      if (!this.httpMode || this.run !== run) return;
+      this._emit('reconnecting');
+      clearTimeout(this.httpTimer);
+      this.httpTimer = setTimeout(() => { if (this.want && this.run === run) this._startHttp(); }, 3000);
+    };
+    this._startHttpWatchdog(run);
+    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    console.info('player: WebRTC unavailable — using HTTPS stream fallback (no intercom, ~1 s latency)');
+  }
+
+  _startHttpWatchdog(run) {
+    clearInterval(this.watchTimer);
+    this.stuck = 0;
+    this.lastTime = -1;
+    this.watchTimer = setInterval(() => {
+      if (this.run !== run || !this.httpMode || !this.want) return;
+      const t = this.video.currentTime;
+      if (t === this.lastTime && !this.video.paused) {
+        if (++this.stuck >= 4) { this.stuck = 0; this._startHttp(); }
+      } else { this.stuck = 0; this.lastTime = t; }
+    }, 2000);
   }
 
   _scheduleRetry() {
@@ -119,6 +179,13 @@ class TapoPlayer {
         this.backoff = 800;
         this._attach();
         this._emit('live');
+        // If the browser couldn't negotiate a video track (rejected m-line, e.g. no
+        // H264 in WebRTC), switch to the HTTPS fMP4 fallback so video still plays.
+        setTimeout(() => {
+          if (this.run !== run || this.pc !== pc || this.httpMode || !this.pc) return;
+          const hasV = this.pc.getReceivers().some(r => r.track && r.track.kind === 'video' && r.track.readyState === 'live');
+          if (!hasV) { console.warn('no live video track — falling back to HTTPS stream'); this._startHttp(); }
+        }, 2000);
       } else if (st === 'failed') {
         this._fail();
       } else if (st === 'disconnected') {
@@ -133,6 +200,10 @@ class TapoPlayer {
       if (this.run !== run || this.ws !== ws) return;
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'webrtc/offer', value: offer.sdp }));
       this._startWatchdog(pc, run);
+      setTimeout(() => {
+        if (this.run !== run || this.pc !== pc || this.httpMode) return;
+        if (pc.connectionState !== 'connected') { console.warn('WebRTC connect timeout'); this._fail(); }
+      }, 6000);
     } catch (e) {
       console.warn('offer failed', e);
       this._fail();

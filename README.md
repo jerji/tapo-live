@@ -84,6 +84,14 @@ one-shot `go2rtc-init` service (`init_go2rtc.py`) from the same `.env`: `CAM_IP`
 alone unless `FORCE_GO2RTC=1` (or you delete it). `deploy/go2rtc.yaml.example` is only a reference for the systemd
 install.
 
+Remote access behind the HTTPS proxy: WebRTC media goes direct to `:8555` (LAN only). If
+WebRTC fails twice (remote client, nothing reachable) — or the browser can't negotiate a
+video track — the page automatically falls back to `GET /api/stream?src=tapo` (go2rtc's
+fMP4 proxied by tapo-live), which rides the same HTTPS connection through NPM: all ports
+other than 443 can stay closed. That mode has ~1 s latency and no push-to-talk; LAN clients
+keep WebRTC with intercom. `EXTRA_CANDIDATES` in `.env` adds public WebRTC candidates for
+those who do forward 8555.
+
 Deploy/update: `docker compose pull && docker compose up -d`. The image is public on
 GHCR (`ghcr.io/jerji/tapo-live`), no login needed. To build locally from source instead:
 `docker build -t ghcr.io/jerji/tapo-live:latest .` then `docker compose up -d`.

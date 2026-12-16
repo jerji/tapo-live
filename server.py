@@ -644,6 +644,37 @@ async def api_snapshot(request: web.Request) -> web.Response:
         return web.Response(status=502, text=f"snapshot failed: {e}")
 
 
+async def api_stream(request: web.Request) -> web.StreamResponse:
+    """/api/stream?src=tapo — HTTP fallback of go2rtc's fMP4 stream, proxied through
+    this server so plain HTTPS reverse proxies (NPM) can carry the video: no WebRTC
+    UDP port needed, works from anywhere behind the proxy. Higher latency (~1 s),
+    no push-to-talk (intercom needs WebRTC)."""
+    src = request.query.get("src", "tapo")
+    if src not in ALLOWED_SRC:
+        raise web.HTTPForbidden(text="unknown stream")
+    client = request.app["client"]
+    try:
+        up = await client.get(f"{GO2RTC}/api/stream.mp4", params={"src": src}, timeout=None)
+    except Exception as e:  # noqa: BLE001
+        return web.Response(status=502, text=f"stream failed: {e}")
+    if up.status != 200:
+        up.close()
+        return web.Response(status=502, text="stream failed")
+    resp = web.StreamResponse(status=200, headers={
+        "Content-Type": up.headers.get("Content-Type", "video/mp4"),
+        "Cache-Control": "no-store",
+    })
+    await resp.prepare(request)
+    try:
+        async for chunk in up.content.iter_chunked(64 * 1024):
+            await resp.write(chunk)
+    except (ConnectionResetError, asyncio.CancelledError, Exception):
+        pass
+    finally:
+        up.close()
+    return resp
+
+
 async def api_events(request: web.Request) -> web.StreamResponse:
     q: asyncio.Queue = asyncio.Queue(maxsize=64)
     subs.add(q)
@@ -1002,6 +1033,7 @@ def make_app() -> web.Application:
     app.router.add_get("/api/events", api_events)
     app.router.add_get("/api/status", api_status)
     app.router.add_get("/api/snapshot", api_snapshot)
+    app.router.add_get("/api/stream", api_stream)
     app.router.add_post("/api/ptz", api_ptz)
     app.router.add_get("/api/presets", api_presets)
     app.router.add_post("/api/presets", api_preset_save)
