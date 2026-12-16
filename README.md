@@ -62,7 +62,6 @@ if an authenticating reverse proxy sits in front — all routes are then open.
 git clone https://github.com/jerji/tapo-live.git
 cd tapo-live
 cp .env.example .env && chmod 600 .env          # fill in TL_* and CAM_* creds
-cp deploy/go2rtc.yaml.example go2rtc.yaml       # fill in cloud-password hash + <host-ip>
 mkdir -p data
 openssl req -x509 -newkey rsa:2048 -nodes -keyout data/key.pem -out data/cert.pem -days 825 \
   -subj "/CN=tapo-live" -addext "subjectAltName=IP:<host-ip>,IP:127.0.0.1,DNS:localhost"
@@ -76,8 +75,14 @@ on every push to `main` / `v*` tag — `.github/workflows/docker.yml`). Host por
 compose publishes them to the fixed container ports. go2rtc's API (:1984) and RTSP (:8554) stay internal to
 the network — tapo-live reaches them at `http://go2rtc:1984` / `rtsp://go2rtc:8554` (`GO2RTC_URL` and
 `MOTION_RTSP` compose defaults). `./data` is mounted at `/data` for `cert.pem`, `key.pem` and the cookie
-secret. In `go2rtc.yaml`, `webrtc.candidates` must list the **host** LAN IP plus `${WEBRTC_PORT:8555}` — the
-example has it and compose passes `WEBRTC_PORT` into the go2rtc container.
+secret.
+
+go2rtc's config (`./go2rtc/go2rtc.yaml`) is **generated automatically** on `docker compose up` by the
+one-shot `go2rtc-init` service (`init_go2rtc.py`) from the same `.env`: `CAM_IP`, the uppercase SHA-256 of
+`CAM_PASS`, `WEBRTC_PORT`, and the host LAN IP (detected via the camera route; override with `HOST_LAN_IP`).
+The init service uses host networking just for that detection. Existing `go2rtc/go2rtc.yaml` is left alone
+unless `FORCE_GO2RTC=1` (or you delete it). `deploy/go2rtc.yaml.example` is only a reference for the systemd
+install.
 
 Deploy/update: `docker compose pull && docker compose up -d`. The image is public on
 GHCR (`ghcr.io/jerji/tapo-live`), no login needed. To build locally from source instead:

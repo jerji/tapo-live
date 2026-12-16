@@ -2,9 +2,14 @@
 #
 #   git clone https://github.com/jerji/tapo-live.git && cd tapo-live
 #   cp .env.example .env && chmod 600 .env          # creds (TL_*, CAM_*)
-#   cp deploy/go2rtc.yaml.example go2rtc.yaml       # cloud-password hash, host IP
 #   mkdir -p data && (put cert.pem + key.pem in data/, or see README)
 #   docker compose up -d
+#
+# go2rtc's config (./go2rtc/go2rtc.yaml) is generated automatically from .env by
+# the one-shot go2rtc-init service (init_go2rtc.py): CAM_IP + SHA-256 of CAM_PASS
+# for the tapo:// streams, WEBRTC_PORT for the candidate port, and the host LAN IP
+# detected via the camera route. Delete ./go2rtc/go2rtc.yaml (or FORCE_GO2RTC=1)
+# to regenerate after changing .env.
 #
 # Bridge network (compose project default network).
 # Host ports are set in .env only: HTTP_PORT, HTTPS_PORT, WEBRTC_PORT (all optional,
@@ -12,20 +17,32 @@
 # listens on 5000/5443, go2rtc on :8555; go2rtc's API (:1984) and RTSP (:8554) are
 # internal-only and not published — tapo-live reaches them via service DNS
 # (http://go2rtc:1984, rtsp://go2rtc:8554).
-# The go2rtc.yaml `webrtc.candidates` entry must be the HOST LAN IP + ${WEBRTC_PORT}
-# (compose passes WEBRTC_PORT into the go2rtc container for that).
 # Set TL_HTTPS=0 in .env to run without TLS (then the HTTPS_PORT mapping is inert).
 # Set TL_AUTH=0 to disable built-in auth when a reverse proxy handles it.
 
 services:
+  go2rtc-init:
+    image: ghcr.io/jerji/tapo-live:latest
+    container_name: tapo-go2rtc-init
+    restart: "no"
+    network_mode: host          # lets the script see the host LAN IP for the WebRTC candidate
+    env_file:
+      - .env
+    environment:
+      WEBRTC_PORT: ${WEBRTC_PORT:-8555}
+    volumes:
+      - ./go2rtc:/config
+    command: ["python", "init_go2rtc.py", "/config/go2rtc.yaml"]
+
   go2rtc:
     image: alexxit/go2rtc:1.10.0
     container_name: tapo-go2rtc
     restart: unless-stopped
-    environment:
-      WEBRTC_PORT: ${WEBRTC_PORT:-8555}
+    depends_on:
+      go2rtc-init:
+        condition: service_completed_successfully
     volumes:
-      - ./go2rtc.yaml:/config/go2rtc.yaml:ro
+      - ./go2rtc:/config
     ports:
       - "${WEBRTC_PORT:-8555}:8555/tcp"
       - "${WEBRTC_PORT:-8555}:8555/udp"

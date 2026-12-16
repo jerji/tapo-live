@@ -6,7 +6,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY server.py ./
+COPY server.py init_go2rtc.py ./
 COPY static ./static
 
 RUN pip install --no-cache-dir aiohttp==3.14.5 onvif-zeep==0.2.12 pytapo==3.4.18

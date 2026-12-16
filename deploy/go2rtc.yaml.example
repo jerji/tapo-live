@@ -1,5 +1,6 @@
-# go2rtc config for Tapo Live — copy to ./go2rtc.yaml (Docker: mounted at /config/go2rtc.yaml)
-# or /opt/go2rtc/go2rtc.yaml (systemd), and fill in.
+# go2rtc config for Tapo Live — REFERENCE ONLY for the systemd install
+# (put it at /opt/go2rtc/go2rtc.yaml and fill in).
+# Docker Compose generates its own copy at ./go2rtc/go2rtc.yaml from .env via init_go2rtc.py.
 # The tapo:// source wants `admin` + the UPPERCASE SHA-256 of the TP-Link *cloud*
 # password (not the RTSP/camera account password):
 #   python3 -c "import hashlib;print(hashlib.sha256(b'cloud-password').hexdigest().upper())"
