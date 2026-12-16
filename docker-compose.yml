@@ -33,7 +33,7 @@ services:
     command: ["python", "init_go2rtc.py", "/config/go2rtc.yaml"]
 
   go2rtc:
-    image: alexxit/go2rtc:1.10.0
+    image: ${GO2RTC_IMAGE:-alexxit/go2rtc:latest}
     container_name: tapo-go2rtc
     restart: unless-stopped
     depends_on:

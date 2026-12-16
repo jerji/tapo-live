@@ -69,7 +69,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-Two services on the compose default bridge network (`tapo-live`): `go2rtc` (`alexxit/go2rtc:1.10.0`, config mounted at
+Two services on the compose default bridge network (`tapo-live`): `go2rtc` (`alexxit/go2rtc:latest` — override with `GO2RTC_IMAGE` in `.env`, config mounted at
 `/config/go2rtc.yaml`) and `tapo-live` (`ghcr.io/jerji/tapo-live:latest`, built by GitHub Actions from `Dockerfile`
 on every push to `main` / `v*` tag — `.github/workflows/docker.yml`). Host ports are set in one place — `.env`: `HTTP_PORT` (5000), `HTTPS_PORT` (5443), `WEBRTC_PORT` (8555);
 compose publishes them to the fixed container ports. go2rtc's API (:1984) and RTSP (:8554) stay internal to
