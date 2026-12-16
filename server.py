@@ -551,8 +551,10 @@ def frame_score(a: bytes, b: bytes) -> tuple[float, float]:
 async def motion_loop() -> None:
     """Pull the 720p sub-stream through go2rtc's local RTSP server and diff frames."""
     nbytes = FRAME_W * FRAME_H
+    delay = 2.0  # reconnect backoff when the stream/camera is down (2 -> 30 s)
     while True:
         proc = None
+        got_frames = False
         try:
             proc = await asyncio.create_subprocess_exec(
                 "ffmpeg", "-v", "error", "-rtsp_transport", "tcp", "-fflags", "nobuffer",
@@ -566,6 +568,7 @@ async def motion_loop() -> None:
             last_hit = 0.0
             while True:
                 buf = await proc.stdout.readexactly(nbytes)
+                got_frames = True
                 if prev is not None:
                     mean, ratio = frame_score(prev, buf)
                     motion["score"] = round(mean, 2)
@@ -596,7 +599,11 @@ async def motion_loop() -> None:
                     await proc.wait()
                 except Exception:
                     pass
-        await asyncio.sleep(2)
+        if got_frames:
+            delay = 2.0
+        else:
+            delay = min(delay * 1.5, 30.0)
+        await asyncio.sleep(delay)
 
 
 # ── handlers ─────────────────────────────────────────────────────────────────
