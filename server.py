@@ -662,6 +662,18 @@ async def api_ice(request: web.Request) -> web.Response:
     return web.json_response({"iceServers": _ice_servers()})
 
 
+async def manifest(request: web.Request) -> web.StreamResponse:
+    resp = web.FileResponse(STATIC / "manifest.json", headers={"Cache-Control": "no-cache"})
+    resp.headers["Content-Type"] = "application/manifest+json"
+    return resp
+
+
+async def sw_js(request: web.Request) -> web.StreamResponse:
+    resp = web.FileResponse(STATIC / "sw.js", headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+    resp.headers["Content-Type"] = "application/javascript"
+    return resp
+
+
 async def api_stream(request: web.Request) -> web.StreamResponse:
     """/api/stream?src=tapo — HTTP fallback of go2rtc's fMP4 stream, proxied through
     this server so plain HTTPS reverse proxies (NPM) can carry the video: no WebRTC
@@ -1054,6 +1066,8 @@ def make_app() -> web.Application:
     app.router.add_get("/api/snapshot", api_snapshot)
     app.router.add_get("/api/stream", api_stream)
     app.router.add_get("/api/ice", api_ice)
+    app.router.add_get("/manifest.webmanifest", manifest)
+    app.router.add_get("/sw.js", sw_js)
     app.router.add_post("/api/ptz", api_ptz)
     app.router.add_get("/api/presets", api_presets)
     app.router.add_post("/api/presets", api_preset_save)
