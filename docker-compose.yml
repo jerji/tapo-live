@@ -6,14 +6,15 @@
 #   mkdir -p data && (put cert.pem + key.pem in data/, or see README)
 #   docker compose up -d
 #
-# Bridge network (compose project default network):
-#   - go2rtc's API (:1984) and RTSP (:8554) are internal only — reachable solely from
-#     the tapo-live container via http://go2rtc:1984 and rtsp://go2rtc:8554
-#     (GO2RTC_URL / MOTION_RTSP overrides below; nothing on the LAN can reach them).
-#   - Published to the host: tapo-live :5000 (HTTP) / :5443 (HTTPS) and
-#     go2rtc :8555/tcp+udp (WebRTC media). The go2rtc.yaml `webrtc.candidates` entry
-#     must be the HOST LAN IP, because that is what the browser connects to.
-# Set TL_HTTPS=0 in .env to run without TLS (then the 5443 mapping is inert).
+# Bridge network (compose project default network).
+# Host ports are set in .env only: HTTP_PORT, HTTPS_PORT, WEBRTC_PORT (all optional,
+# defaults 5000 / 5443 / 8555). Container-internal ports never change: tapo-live
+# listens on 5000/5443, go2rtc on :8555; go2rtc's API (:1984) and RTSP (:8554) are
+# internal-only and not published — tapo-live reaches them via service DNS
+# (http://go2rtc:1984, rtsp://go2rtc:8554).
+# The go2rtc.yaml `webrtc.candidates` entry must be the HOST LAN IP + ${WEBRTC_PORT}
+# (compose passes WEBRTC_PORT into the go2rtc container for that).
+# Set TL_HTTPS=0 in .env to run without TLS (then the HTTPS_PORT mapping is inert).
 # Set TL_AUTH=0 to disable built-in auth when a reverse proxy handles it.
 
 services:
@@ -21,11 +22,13 @@ services:
     image: alexxit/go2rtc:1.10.0
     container_name: tapo-go2rtc
     restart: unless-stopped
+    environment:
+      WEBRTC_PORT: ${WEBRTC_PORT:-8555}
     volumes:
       - ./go2rtc.yaml:/config/go2rtc.yaml:ro
     ports:
-      - "8555:8555/tcp"
-      - "8555:8555/udp"
+      - "${WEBRTC_PORT:-8555}:8555/tcp"
+      - "${WEBRTC_PORT:-8555}:8555/udp"
 
   tapo-live:
     image: ghcr.io/jerji/tapo-live:latest
@@ -39,8 +42,8 @@ services:
       GO2RTC_URL: ${GO2RTC_URL:-http://go2rtc:1984}
       MOTION_RTSP: ${MOTION_RTSP:-rtsp://go2rtc:8554/tapo_sd}
     ports:
-      - "5000:5000"     # plain HTTP
-      - "5443:5443"     # HTTPS (only listens when TL_HTTPS != 0)
+      - "${HTTP_PORT:-5000}:5000"     # plain HTTP
+      - "${HTTPS_PORT:-5443}:5443"    # HTTPS (only listens when TL_HTTPS != 0)
     volumes:
       - ./data:/data
 
