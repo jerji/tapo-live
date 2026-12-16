@@ -7,9 +7,8 @@
 #
 # go2rtc's config (./go2rtc/go2rtc.yaml) is generated automatically from .env by
 # the one-shot go2rtc-init service (init_go2rtc.py): CAM_IP + SHA-256 of CAM_PASS
-# for the tapo:// streams, WEBRTC_PORT for the candidate port, and the host LAN IP
-# detected via the camera route. Delete ./go2rtc/go2rtc.yaml (or FORCE_GO2RTC=1)
-# to regenerate after changing .env.
+# for the tapo:// streams, and HOST_LAN_IP + WEBRTC_PORT for the WebRTC candidate.
+# Delete ./go2rtc/go2rtc.yaml (or FORCE_GO2RTC=1) to regenerate after changing .env.
 #
 # Bridge network (compose project default network).
 # Host ports are set in .env only: HTTP_PORT, HTTPS_PORT, WEBRTC_PORT (all optional,
@@ -25,7 +24,6 @@ services:
     image: ghcr.io/jerji/tapo-live:latest
     container_name: tapo-go2rtc-init
     restart: "no"
-    network_mode: host          # lets the script see the host LAN IP for the WebRTC candidate
     env_file:
       - .env
     environment:
