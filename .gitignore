@@ -1,0 +1,7 @@
+__pycache__/
+.auth_secret
+*.log
+# secrets / local-only
+cert.pem
+key.pem
+config.env

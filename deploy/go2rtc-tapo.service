@@ -1,0 +1,18 @@
+[Unit]
+Description=go2rtc - Tapo camera RTSP to WebRTC gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/go2rtc/go2rtc -config /opt/go2rtc/go2rtc.yaml
+WorkingDirectory=/opt/go2rtc
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

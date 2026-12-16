@@ -1,0 +1,16 @@
+[Unit]
+Description=Tapo Live - low-latency Tapo camera web frontend
+After=network-online.target go2rtc-tapo.service
+Wants=network-online.target go2rtc-tapo.service
+
+[Service]
+ExecStart=/root/tapo-dashboard/venv/bin/python /root/tapo-live/server.py
+WorkingDirectory=/root/tapo-live
+Restart=always
+RestartSec=2
+EnvironmentFile=/root/tapo-live/config.env
+Environment=PYTHONUNBUFFERED=1
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

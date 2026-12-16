@@ -1,0 +1,149 @@
+# Tapo Live
+
+Low-latency, motion-activated web frontend for a TP-Link Tapo camera on the local network.
+Runs on weak hardware:
+no video transcoding, one shared camera connection, ~10% of one core at idle.
+
+```
+browser ──wss──▶ tapo-live (aiohttp :5443 https / :5000 http) ──ws──▶ go2rtc (127.0.0.1:1984)
+   │                                                                        │
+   └──────────────── WebRTC (H.264 1080p/720p + PCMA audio, passthrough) ──┤
+                                                    tapo:// source ────────┴─▶ <camera-ip>:8800
+
+motion: ffmpeg ─▶ rtsp://127.0.0.1:8554/tapo_sd (720p) ─▶ 4fps 160×90 gray ─▶ frame diff ─▶ SSE
+```
+
+## Access
+
+- https://<host-ip>:5443/  (HTTPS required for the microphone)
+- http://<host-ip>:5000/   (same UI, no mic — plain HTTP)
+- Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE)
+
+## Features
+
+- **WebRTC video/audio** via go2rtc's `tapo://` source (H.264 + PCMA, no transcode).
+  `video-rtc`-style WS signalling (`webrtc/offer` ↔ `webrtc/answer`, trickle ICE).
+- **Motion-activated ("Auto · on motion")** — default mode. The stream is idle
+  (disconnected) until the server's frame-differ detects movement, then the page
+  connects on its own and disconnects again ~8 s after motion stops. "Always live"
+  overrides it. Motion badge + tab title update; SSE keeps all clients in sync.
+- **Intercom push-to-talk** — hold the talk button. First press negotiates a
+  `sendonly` mic transceiver via WebRTC renegotiation (go2rtc backchannel →
+  camera speaker, PCMA 8 kHz). Later presses just swap the track — no
+  renegotiation. Track is stopped on release (mic light goes off).
+- **Multiple concurrent viewers** — go2rtc fans out one camera connection to
+  any number of WebRTC consumers; viewer count is shown in the header.
+- **1080p / 720p** switch (two `tapo://` sources: main + `subtype=1`).
+- **Snapshot** button (`/api/snapshot` → go2rtc JPEG).
+- **PWA** manifest, mobile layout, dark theme.
+
+## Files
+
+- `/root/tapo-live/server.py` — aiohttp server: auth, WS proxy, SSE, motion detector, REST API
+- `/root/tapo-live/static/index.html` + `app.js` — UI + WebRTC client
+- `/opt/go2rtc/go2rtc.yaml` — go2rtc config (streams `tapo` and `tapo_sd`)
+- `/etc/systemd/system/tapo-live.service`, `/etc/systemd/system/go2rtc-tapo.service`
+- `/root/tapo-live/cert.pem`, `key.pem` — self-signed (SAN: <host-ip>, localhost) — not in git
+- `/root/tapo-live/config.env` — secrets (`TL_USER`, `TL_PASS`, `CAM_IP`, `CAM_PORT`, `CAM_USER`, `CAM_PASS`), loaded by systemd `EnvironmentFile` — not in git
+- `/root/tapo-live/.auth_secret` — HMAC secret for the `tl_auth` cookie (0600) — not in git
+- `deploy/` — sanitized examples: `config.env.example`, `go2rtc.yaml.example`, both systemd units
+
+## Deploy
+
+Requirements: Python 3.11 venv with `aiohttp`, `python-onvif-zeep`, `pytapo`; `ffmpeg`; go2rtc binary at `/opt/go2rtc/go2rtc`.
+
+```bash
+python3 -m venv venv && venv/bin/pip install aiohttp python-onvif-zeep pytapo
+cp deploy/config.env.example config.env && chmod 600 config.env    # fill in creds
+cp deploy/go2rtc.yaml.example /opt/go2rtc/go2rtc.yaml               # fill in hash + IPs
+openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 825 \
+  -subj "/CN=tapo-live" -addext "subjectAltName=IP:<LAN_IP>,IP:127.0.0.1,DNS:localhost"
+cp deploy/*.service /etc/systemd/system/ && systemctl daemon-reload
+systemctl enable --now go2rtc-tapo tapo-live
+```
+
+`CAM_PASS` is required (server exits without it); `TL_PASS` defaults to `tapo` — change it in `config.env`.
+
+## Endpoints (all behind Basic auth)
+
+| Route | Description |
+|---|---|
+| `/` | UI (sets `tl_auth` cookie) |
+| `/api/ws?src=tapo\|tapo_sd` | WebSocket signaling proxy → `go2rtc /api/ws` |
+| `/api/events` | SSE: `state` / `motion` / `ping` events |
+| `/api/status` | JSON: `active, score, ratio, last_motion, triggers, viewers, now` |
+| `/api/snapshot` | JPEG from `tapo_sd` |
+| `POST /api/ptz` | `{"direction":"up\|down\|left\|right\|upleft\|upright\|downleft\|downright\|home"}` or `{"action":"stop"}` (ONVIF ContinuousMove; auto-stops after 1.5 s if no stop arrives) |
+| `GET /api/presets` | ONVIF presets list |
+| `POST /api/presets` | `{"name":"..."}` → save the camera's current position as a new preset; `{"name":"...","token":"..."}` → overwrite that preset's position in place (same token; ONVIF SetPreset with PresetToken) |
+| `POST /api/presets/{token}/goto` | ONVIF GotoPreset |
+| `PATCH /api/presets/{token}` | `{"name":"..."}` → rename without changing position (ONVIF `SetPreset` always saves the *current* position, so the server drives the camera to the preset, waits for it to settle, then renames; takes ~2 s and briefly moves the camera) |
+| `DELETE /api/presets/{token}` | ONVIF RemovePreset |
+| `GET /api/audio` | camera `speaker` / `mic` volume (0-100) via pytapo |
+| `POST /api/audio` | `{"speaker":0-100}` and/or `{"mic":0-100}` — sets camera speaker/mic volume |
+| `GET /api/settings` | `{"privacy":bool,"alarm":bool,"motion":bool}` (camera switches) |
+| `POST /api/settings` | toggle any of `privacy` / `alarm` / `motion` (pytapo setPrivacyMode / setAlarm / setMotionDetection) |
+| `GET /api/sd` | SD card `status,total,free,percent,type` |
+| `GET /api/recordings` | list of dates with recordings (newest first) |
+| `GET /api/recordings/{date}` | clips for YYYYMMDD: `{id,start,end,duration,type}` |
+| `GET /api/recordings/{date}/{clip}/download` | downloads the clip as MP4 from the SD card via pytapo `Downloader` (slow — streams the whole clip; cached in `/tmp/tapo-recordings/`) |
+| `GET /api/recordings/{date}/{clip}/file` | same MP4 served inline (range requests supported) for the in-browser `▶` player modal; concurrent requests dedupe on one download |
+| `GET /api/recordings/{date}/{clip}/thumb` | the camera's own JPEG thumbnail for a detection recording (media port 8800, `media_type 2` + `start_time`; 640×360, ~2–4 s first fetch, cached in memory). Only detection recordings (type != 1) have one; timed recordings/unknown start times yield 404 after the timeout. |
+| `GET /api/info` | device model / firmware / serial (ONVIF DeviceInformation) |
+
+**Volume controls**: two per-browser sliders on the main panel — **Hear** 0-300% (the received WebRTC audio track runs `MediaStreamAudioSourceNode → GainNode → MediaStreamDestination` and that destination track is what's attached to the `<video>`, so the gain is in the only audio path; "🔇 Hear" button still unmutes) and **Mic** 0-200% (gain on the outgoing mic before the WebRTC backchannel track). The camera's own **Cam speaker** / **Cam mic** levels (pytapo `setSpeakerVolume` / `setMicrophone`, shared by all viewers, stored in the camera) are behind a collapsed `⚙ camera audio levels` details — they're set-once settings (currently speaker 40, mic 100), not per-session controls.
+
+**Extras panel** (`⚙ camera settings & recordings`, collapsed, loaded on open): three toggle buttons (Privacy / Alarm / Motion detect), SD card usage line, and a recordings browser — date `select`, then one row per clip with a thumbnail (click = play), start→end time, duration, a `▶` in-browser player button (modal, plays `/api/recordings/.../file`; first open downloads the clip — a minute or two — later opens are instant) and a `⬇ MP4` download link. Downloaded clips are remuxed with `-movflags +faststart` (pytapo's MP4 has its moov atom at the end, which made browsers hang before playing).
+
+PTZ controls in the UI: d-pad overlay bottom-right of the video (press & hold to move,
+⌂ = home) and a button row under the main controls: one button per preset (click = go
+to) with a `⋯` action menu next to it — **Rename…**, **Set to current position**
+(overwrite location in place, same token/name), **Delete** — plus `＋ Save position`
+(prompts for a name and stores the current camera position). Pressing PTZ counts as
+interaction, so in auto mode it wakes the stream.
+
+## Motion detector
+
+- Input: `rtsp://127.0.0.1:8554/tapo_sd` via go2rtc's local RTSP server (127.0.0.1:8554 only).
+- ffmpeg → `fps=4, scale=160:90`, raw gray 8-bit, 14 400 B/frame.
+- Per frame pair: mean |diff| and fraction of pixels with |diff| > 15.
+  Idle C200 measured: mean ≈ 0.1 (max 0.69), ratio ≈ 0.0001 (max 0.0008).
+  Trigger: mean > 2.5 **or** ratio > 0.01. Hold: 3 s.
+- Tune via constants at the top of `server.py` (MEAN_T, RATIO_T, HOLD_S, MOTION_FPS).
+
+## go2rtc config
+
+`/opt/go2rtc/go2rtc.yaml` — the tapo source uses the **cloud password** as an
+uppercase SHA-256 hash with `admin`:
+
+```yaml
+streams:
+  tapo:    tapo://admin:<SHA256UPPER>@<camera-ip>          # 1920x1080 H.264 + PCMA
+  tapo_sd: tapo://admin:<SHA256UPPER>@<camera-ip>?subtype=1 # 1280x720, used for motion
+```
+
+API/RTSP bound to 127.0.0.1 only; WebRTC media on :8555 (TCP+UDP) with candidate
+`<host-ip>:8555`.
+
+## Operations
+
+```bash
+systemctl status go2rtc-tapo tapo-live
+journalctl -u tapo-live -f
+systemctl restart tapo-live      # after editing server.py
+systemctl restart go2rtc-tapo    # after editing go2rtc.yaml
+curl -u admin:tapo -k https://<host-ip>:5443/api/status
+```
+
+TLS is self-signed — open https://<host-ip>:5443/ once and accept the warning
+(needed before push-to-talk, since getUserMedia requires HTTPS).
+
+## Notes / limits
+
+- The old Flask dashboard (`/root/tapo-dashboard`, service `tapo-dashboard`) is
+  disabled and was not modified; it still owns `static/`, `app.py`, tapotalk.
+  Ports 5000/5443 are now used by tapo-live.
+- Intercom audio is 8 kHz PCMA end-to-end (camera protocol limit); go2rtc
+  resamples the browser's Opus to PCMA.
+- Video jitter buffer is Chrome's adaptive one (measured ~0.5 s in headless
+  Chrome; `jitterBufferTarget = 100` is set but Chrome ignores it in headless).
