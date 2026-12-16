@@ -25,6 +25,7 @@ class TapoPlayer {
     this.talkTrack = null;
     this.talking = false;
     this.pendingCandidates = [];
+    this._candLines = [0];
   }
 
   _emit(state, detail) { try { this.onState(state, detail); } catch (e) {} }
@@ -68,6 +69,7 @@ class TapoPlayer {
     this.talking = false;
     this.connected = false;
     this.pendingCandidates = [];
+    this._candLines = [0];
     this.video.srcObject = null;
   }
 
@@ -179,6 +181,19 @@ class TapoPlayer {
     if (msg.type === 'webrtc/answer') {
       if (this.pc && this.pc.signalingState === 'have-local-offer') {
         const pc = this.pc;
+        // Only m-lines the answer accepted (port != 0) have a transport; Firefox
+        // rejects the video m-line if it has no H264 and then candidates must be
+        // attached to a live m-line (audio) instead of index 0.
+        const lines = [];
+        let idx = -1;
+        for (const ln of msg.value.split(/\r?\n/)) {
+          if (ln.startsWith('m=')) {
+            idx++;
+            if (ln.split(' ')[1] !== '0') lines.push(idx);
+            else if (ln.startsWith('m=video')) console.warn('go2rtc rejected the video m-line — this browser lacks H264 support (Firefox needs the OpenH264 plugin)');
+          }
+        }
+        this._candLines = lines.length ? lines : [0];
         pc.setRemoteDescription({ type: 'answer', sdp: msg.value }).then(() => {
           // Trickle candidates can arrive before setRemoteDescription resolves (Firefox
           // is slower than Chrome here); flush the ones we queued while waiting.
@@ -197,11 +212,12 @@ class TapoPlayer {
   }
 
 
-  _addIceCandidate(value) {
+  async _addIceCandidate(value) {
     if (!this.pc) return;
-    this.pc.addIceCandidate({ candidate: value, sdpMid: '0' }).catch(() => {
-      if (this.pc) this.pc.addIceCandidate({ candidate: value, sdpMLineIndex: 0 }).catch(() => {});
-    });
+    for (const i of this._candLines) {
+      try { await this.pc.addIceCandidate({ candidate: value, sdpMLineIndex: i }); return; } catch (e) {}
+    }
+    try { await this.pc.addIceCandidate({ candidate: value, sdpMid: '0' }); } catch (e) {}
   }
 
   // ── intercom ──────────────────────────────────────────────────────────────

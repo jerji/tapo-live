@@ -79,7 +79,8 @@ secret.
 
 go2rtc's config (`./go2rtc/go2rtc.yaml`) is **generated automatically** on `docker compose up` by the
 one-shot `go2rtc-init` service (`init_go2rtc.py`) from the same `.env`: `CAM_IP`, the uppercase SHA-256 of
-`CAM_PASS`, `HOST_LAN_IP` (the docker host's LAN IP) and `WEBRTC_PORT`. Existing `go2rtc/go2rtc.yaml` is left
+`CAM_PASS`, `HOST_LAN_IP` (the docker host's LAN IP), `WEBRTC_PORT`, and any `EXTRA_CANDIDATES`
+(`host:port` list, e.g. the public IP/DDNS name:8555 for access from outside — forward that UDP+TCP port). Existing `go2rtc/go2rtc.yaml` is left
 alone unless `FORCE_GO2RTC=1` (or you delete it). `deploy/go2rtc.yaml.example` is only a reference for the systemd
 install.
 
