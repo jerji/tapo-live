@@ -8,7 +8,8 @@
 #
 # Both services use host networking: go2rtc's API/RTSP stay bound to 127.0.0.1
 # (so only tapo-live can reach them), WebRTC media uses :8555 and tapo-live
-# listens on :5000 (HTTP) / :5443 (HTTPS).
+# listens on :5000 (HTTP) / :5443 (HTTPS). Set TL_HTTPS=0 in .env to run without
+# TLS (then comment out the TL_CERT_PATH / TL_KEY_PATH lines below).
 
 services:
   go2rtc:

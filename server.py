@@ -1025,7 +1025,9 @@ async def main() -> None:
     parser.add_argument("--port", type=int, default=5000, help="plain HTTP port")
     parser.add_argument("--port-ssl", type=int, default=5443, help="HTTPS port")
     parser.add_argument("--no-http", action="store_true")
+    parser.add_argument("--no-https", action="store_true")
     args = parser.parse_args()
+    https_enabled = not args.no_https and os.environ.get("TL_HTTPS", "1").strip().lower() not in ("0", "false", "no", "off", "")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -1037,10 +1039,13 @@ async def main() -> None:
         await web.TCPSite(r, args.host, args.port).start()
         log.info("HTTP  http://%s:%d/", args.host, args.port)
 
-    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    ctx.load_cert_chain(CERT, KEY)
-    await web.TCPSite(r, args.host, args.port_ssl, ssl_context=ctx).start()
-    log.info("HTTPS https://%s:%d/", args.host, args.port_ssl)
+    if https_enabled:
+        ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        ctx.load_cert_chain(CERT, KEY)
+        await web.TCPSite(r, args.host, args.port_ssl, ssl_context=ctx).start()
+        log.info("HTTPS https://%s:%d/", args.host, args.port_ssl)
+    else:
+        log.warning("HTTPS disabled (TL_HTTPS=0): use the plain HTTP port — browsers need HTTPS for the microphone")
 
     await asyncio.Event().wait()
 

@@ -17,6 +17,11 @@ motion: ffmpeg ─▶ rtsp://127.0.0.1:8554/tapo_sd (720p) ─▶ 4fps 160×90 g
 
 - https://<host-ip>:5443/  (HTTPS required for the microphone)
 - http://<host-ip>:5000/   (same UI, no mic — plain HTTP)
+
+To turn HTTPS off completely, set `TL_HTTPS=0` in `.env` (and drop the `TL_CERT_PATH` /
+`TL_KEY_PATH` env lines + cert mount from the compose); only the HTTP port is then opened.
+Caveat: browsers only allow the microphone in a secure context, so push-to-talk needs either
+that HTTPS listener, a `localhost` origin, or an HTTPS reverse proxy in front of :5000.
 - Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE)
 
 ## Features
