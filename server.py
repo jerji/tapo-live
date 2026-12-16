@@ -38,9 +38,9 @@ from aiohttp import ClientSession, WSMsgType, web
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-CERT = Path(os.environ.get("TL_CERT", str(HERE / "cert.pem")))
-KEY = Path(os.environ.get("TL_KEY", str(HERE / "key.pem")))
-AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET", str(HERE / ".auth_secret")))
+CERT = Path(os.environ.get("TL_CERT_PATH", str(HERE / "cert.pem")))
+KEY = Path(os.environ.get("TL_KEY_PATH", str(HERE / "key.pem")))
+AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET_PATH", str(HERE / ".auth_secret")))
 
 TL_USER = os.environ.get("TL_USER", "admin")
 TL_PASS = os.environ.get("TL_PASS", "tapo")

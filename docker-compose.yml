@@ -30,8 +30,8 @@ services:
     env_file:
       - .env
     environment:
-      TL_CERT: /data/cert.pem
-      TL_KEY: /data/key.pem
-      TL_AUTH_SECRET: /data/.auth_secret
+      TL_CERT_PATH: /data/cert.pem
+      TL_KEY_PATH: /data/key.pem
+      TL_AUTH_SECRET_PATH: /data/.auth_secret
     volumes:
       - ./data:/data

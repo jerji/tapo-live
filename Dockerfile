@@ -12,9 +12,9 @@ COPY static ./static
 RUN pip install --no-cache-dir aiohttp==3.14.5 onvif-zeep==0.2.12 pytapo==3.4.18
 
 ENV PYTHONUNBUFFERED=1 \
-    TL_CERT=/data/cert.pem \
-    TL_KEY=/data/key.pem \
-    TL_AUTH_SECRET=/data/.auth_secret
+    TL_CERT_PATH=/data/cert.pem \
+    TL_KEY_PATH=/data/key.pem \
+    TL_AUTH_SECRET_PATH=/data/.auth_secret
 
 EXPOSE 5000 5443
 
