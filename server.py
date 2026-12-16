@@ -663,6 +663,7 @@ async def api_stream(request: web.Request) -> web.StreamResponse:
     resp = web.StreamResponse(status=200, headers={
         "Content-Type": up.headers.get("Content-Type", "video/mp4"),
         "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",   # nginx (NPM) must not buffer the live fMP4
     })
     await resp.prepare(request)
     try:
