@@ -63,10 +63,15 @@ docker compose logs -f
 ```
 
 Two services, both `network_mode: host`: `go2rtc` (`alexxit/go2rtc:1.10.0`, config mounted at
-`/config/go2rtc.yaml` → API/RTSP on 127.0.0.1, WebRTC on :8555) and `tapo-live` (built from
-`Dockerfile`, `./data` mounted at `/data` for `cert.pem`, `key.pem` and the cookie secret,
-listens on :5000 / :5443). `docker compose pull` then `docker compose up -d` updates go2rtc;
-`docker compose build --pull && docker compose up -d` rebuilds tapo-live.
+`/config/go2rtc.yaml` → API/RTSP on 127.0.0.1, WebRTC on :8555) and `tapo-live` (`ghcr.io/jerji/tapo-live:latest`,
+built by GitHub Actions from `Dockerfile` on every push to `main` / `v*` tag — `.github/workflows/docker.yml`;
+`build: .` is kept as a local fallback). `./data` is mounted at `/data` for `cert.pem`, `key.pem` and the
+cookie secret; tapo-live listens on :5000 / :5443.
+
+Deploy/update from the published image: `docker compose pull && docker compose up -d` (local build:
+`docker compose build --pull && docker compose up -d`). The GHCR package inherits the private repo's
+visibility — on another host either log in first (`docker login ghcr.io` with a PAT that has
+`read:packages`) or make the package public in its package settings.
 
 ## Deploy without Docker (systemd)
 

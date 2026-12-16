@@ -20,8 +20,8 @@ services:
       - ./go2rtc.yaml:/config/go2rtc.yaml:ro
 
   tapo-live:
+    image: ghcr.io/jerji/tapo-live:latest
     build: .
-    image: tapo-live:latest
     container_name: tapo-live
     restart: unless-stopped
     network_mode: host
