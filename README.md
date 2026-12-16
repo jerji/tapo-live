@@ -66,14 +66,18 @@ cp deploy/go2rtc.yaml.example go2rtc.yaml       # fill in cloud-password hash + 
 mkdir -p data
 openssl req -x509 -newkey rsa:2048 -nodes -keyout data/key.pem -out data/cert.pem -days 825 \
   -subj "/CN=tapo-live" -addext "subjectAltName=IP:<host-ip>,IP:127.0.0.1,DNS:localhost"
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f
 ```
 
-Two services, both `network_mode: host`: `go2rtc` (`alexxit/go2rtc:1.10.0`, config mounted at
-`/config/go2rtc.yaml` → API/RTSP on 127.0.0.1, WebRTC on :8555) and `tapo-live` (`ghcr.io/jerji/tapo-live:latest`,
-built by GitHub Actions from `Dockerfile` on every push to `main` / `v*` tag — `.github/workflows/docker.yml`). `./data` is mounted at `/data` for `cert.pem`, `key.pem` and the
-cookie secret; tapo-live listens on :5000 / :5443.
+Two services on the compose default bridge network (`tapo-live`): `go2rtc` (`alexxit/go2rtc:1.10.0`, config mounted at
+`/config/go2rtc.yaml`) and `tapo-live` (`ghcr.io/jerji/tapo-live:latest`, built by GitHub Actions from `Dockerfile`
+on every push to `main` / `v*` tag — `.github/workflows/docker.yml`). Published to the host: `tapo-live`
+`5000:5000` / `5443:5443` and `go2rtc` `8555/tcp+udp` (WebRTC media). go2rtc's API (:1984) and RTSP (:8554)
+stay internal to the network — tapo-live reaches them at `http://go2rtc:1984` / `rtsp://go2rtc:8554`
+(`GO2RTC_URL` and `MOTION_RTSP` compose defaults). `./data` is mounted at `/data` for `cert.pem`, `key.pem`
+and the cookie secret. In `go2rtc.yaml`, `api.listen` / `rtsp.listen` must be `0.0.0.0` inside the container
+and `webrtc.candidates` must list the **host** LAN IP (`<host-ip>:8555`), since that is what the browser dials.
 
 Deploy/update: `docker compose pull && docker compose up -d`. The image is public on
 GHCR (`ghcr.io/jerji/tapo-live`), no login needed. To build locally from source instead:

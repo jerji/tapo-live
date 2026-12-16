@@ -1,17 +1,18 @@
-# go2rtc config for Tapo Live — copy to /opt/go2rtc/go2rtc.yaml and fill in.
+# go2rtc config for Tapo Live — copy to ./go2rtc.yaml (Docker: mounted at /config/go2rtc.yaml)
+# or /opt/go2rtc/go2rtc.yaml (systemd), and fill in.
 # The tapo:// source wants `admin` + the UPPERCASE SHA-256 of the TP-Link *cloud*
 # password (not the RTSP/camera account password):
 #   python3 -c "import hashlib;print(hashlib.sha256(b'cloud-password').hexdigest().upper())"
 log:
   level: info
 api:
-  listen: "127.0.0.1:1984"      # REST/WS API, localhost only (tapo-live proxies it)
+  listen: "0.0.0.0:1984"        # REST/WS API — internal only (not published; tapo-live uses http://go2rtc:1984; systemd: 127.0.0.1)
 rtsp:
-  listen: "127.0.0.1:8554"      # local RTSP (used by the motion detector)
+  listen: "0.0.0.0:8554"        # internal RTSP for the motion detector (systemd: 127.0.0.1)
 webrtc:
-  listen: ":8555"               # WebRTC media (TCP+UDP)
+  listen: ":8555"               # WebRTC media (TCP+UDP, published by compose)
   candidates:
-    - "<HOST_LAN_IP>:8555"
+    - "<HOST_LAN_IP>:8555"      # HOST LAN IP: the address the browser connects to
 streams:
   tapo: tapo://admin:<SHA256_UPPER_CLOUD_PASSWORD>@<CAMERA_IP>            # HD (1080p) + audio + backchannel
   tapo_sd: tapo://admin:<SHA256_UPPER_CLOUD_PASSWORD>@<CAMERA_IP>?subtype=1  # 720p sub stream (motion)
