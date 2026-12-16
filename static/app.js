@@ -6,6 +6,9 @@
  */
 'use strict';
 
+// TURN/STUN servers from the server's TURN_* env (empty list when none configured).
+const __iceReady = fetch('/api/ice').then(r => r.ok ? r.json() : null).then(d => (d && d.iceServers) || []).catch(() => []);
+
 class TapoPlayer {
   constructor(video, onState) {
     this.video = video;
@@ -164,7 +167,8 @@ class TapoPlayer {
   }
 
   async _negotiate(ws, run) {
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const iceServers = await __iceReady;
+    const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
     pc.onicecandidate = ev => {
       if (this.run !== run || this.ws !== ws || ws.readyState !== 1) return;

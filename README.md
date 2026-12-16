@@ -90,7 +90,11 @@ video track — the page automatically falls back to `GET /api/stream?src=tapo` 
 fMP4 proxied by tapo-live), which rides the same HTTPS connection through NPM: all ports
 other than 443 can stay closed. That mode has ~1 s latency and no push-to-talk; LAN clients
 keep WebRTC with intercom. `EXTRA_CANDIDATES` in `.env` adds public WebRTC candidates for
-those who do forward 8555.
+those who do forward 8555. For full-feature remote access without opening any home port,
+set `TURN_URLS` / `TURN_USERNAME` / `TURN_CREDENTIAL` in `.env` (a TURN server, e.g. coturn on
+a VPS): the browser gets them via `GET /api/ice` and go2rtc's generated config includes them,
+so remote clients connect WebRTC through the relay (DTLS-SRTP end-to-end encrypted, relay sees
+only ciphertext) — WebRTC uses 443/TLS on the relay host, home ports stay closed.
 
 Deploy/update: `docker compose pull && docker compose up -d`. The image is public on
 GHCR (`ghcr.io/jerji/tapo-live`), no login needed. To build locally from source instead:

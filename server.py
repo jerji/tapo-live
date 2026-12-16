@@ -644,6 +644,24 @@ async def api_snapshot(request: web.Request) -> web.Response:
         return web.Response(status=502, text=f"snapshot failed: {e}")
 
 
+def _ice_servers() -> list:
+    """TURN/STUN servers for the browser's RTCPeerConnection, from TURN_* env vars.
+    TURN_URLS: comma/space separated (e.g. turns:turn.example.net:443?transport=tcp)."""
+    urls = [u for u in os.environ.get("TURN_URLS", "").replace(",", " ").split() if u]
+    if not urls:
+        return []
+    srv = {"urls": urls}
+    if os.environ.get("TURN_USERNAME"):
+        srv["username"] = os.environ["TURN_USERNAME"]
+    if os.environ.get("TURN_CREDENTIAL"):
+        srv["credential"] = os.environ["TURN_CREDENTIAL"]
+    return [srv]
+
+
+async def api_ice(request: web.Request) -> web.Response:
+    return web.json_response({"iceServers": _ice_servers()})
+
+
 async def api_stream(request: web.Request) -> web.StreamResponse:
     """/api/stream?src=tapo — HTTP fallback of go2rtc's fMP4 stream, proxied through
     this server so plain HTTPS reverse proxies (NPM) can carry the video: no WebRTC
@@ -1035,6 +1053,7 @@ def make_app() -> web.Application:
     app.router.add_get("/api/status", api_status)
     app.router.add_get("/api/snapshot", api_snapshot)
     app.router.add_get("/api/stream", api_stream)
+    app.router.add_get("/api/ice", api_ice)
     app.router.add_post("/api/ptz", api_ptz)
     app.router.add_get("/api/presets", api_presets)
     app.router.add_post("/api/presets", api_preset_save)
