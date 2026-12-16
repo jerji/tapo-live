@@ -24,6 +24,7 @@ class TapoPlayer {
     this.talkTransceiver = null;
     this.talkTrack = null;
     this.talking = false;
+    this.pendingCandidates = [];
   }
 
   _emit(state, detail) { try { this.onState(state, detail); } catch (e) {} }
@@ -66,6 +67,7 @@ class TapoPlayer {
     this.talkTransceiver = null;
     this.talking = false;
     this.connected = false;
+    this.pendingCandidates = [];
     this.video.srcObject = null;
   }
 
@@ -176,17 +178,30 @@ class TapoPlayer {
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
     if (msg.type === 'webrtc/answer') {
       if (this.pc && this.pc.signalingState === 'have-local-offer') {
-        this.pc.setRemoteDescription({ type: 'answer', sdp: msg.value }).catch(e => { console.warn('srd failed', e); this._fail(); });
+        const pc = this.pc;
+        pc.setRemoteDescription({ type: 'answer', sdp: msg.value }).then(() => {
+          // Trickle candidates can arrive before setRemoteDescription resolves (Firefox
+          // is slower than Chrome here); flush the ones we queued while waiting.
+          const queued = this.pendingCandidates.splice(0);
+          for (const c of queued) this._addIceCandidate(c);
+        }).catch(e => { console.warn('srd failed', e); this._fail(); });
       }
     } else if (msg.type === 'webrtc/candidate') {
       if (this.pc && msg.value) {
-        this.pc.addIceCandidate({ candidate: msg.value, sdpMid: '0' }).catch(() => {
-          if (this.pc) this.pc.addIceCandidate({ candidate: msg.value, sdpMLineIndex: 0 }).catch(() => {});
-        });
+        if (this.pc.remoteDescription) this._addIceCandidate(msg.value);
+        else this.pendingCandidates.push(msg.value);
       }
     } else if (msg.type === 'error') {
       console.warn('go2rtc error:', msg.value);
     }
+  }
+
+
+  _addIceCandidate(value) {
+    if (!this.pc) return;
+    this.pc.addIceCandidate({ candidate: value, sdpMid: '0' }).catch(() => {
+      if (this.pc) this.pc.addIceCandidate({ candidate: value, sdpMLineIndex: 0 }).catch(() => {});
+    });
   }
 
   // ── intercom ──────────────────────────────────────────────────────────────
