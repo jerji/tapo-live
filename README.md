@@ -36,8 +36,13 @@ with `TL_AUTH=proxy`, tapo-live reads them:
   only they can change camera settings (`POST /api/settings`), camera audio levels (`POST /api/audio`),
   save/rename/delete presets — other users get `403` from the API and the UI hides those controls.
 - `GET /api/me` returns `{user, groups, admin}`.
-- Set `TL_PROXY_SECRET` and send the same value as `X-Proxy-Secret` from the proxy — otherwise anything
-  that can reach port 5000 could spoof `Remote-*` headers.
+- **NPMPlus note**: NPMPlus's built-in VoidAuth Auth Request only gates access — since Nov 2026 it strips
+  incoming `Remote-*` headers and no longer forwards them from the auth_request response
+  (commit `02883a85`, "don't send auth request identity headers to upstreams"). For NPMPlus set
+  `TL_VOIDAUTH_URL=http://<voidauth>:2445` instead: tapo-live asks VoidAuth's `/api/authz/auth-request`
+  itself using the browser's session cookie + `X-Original-URL` (30 s cache), so no custom nginx config or
+  forwarded headers are needed and identity can't be spoofed from port 5000.
+- Classic nginx-snippet setups (headers forwarded): set `TL_PROXY_SECRET` and send `X-Proxy-Secret`.
 
 In NPM/NPMPlus (Advanced tab of the proxy host, snippets per the VoidAuth docs, mounted at
 `/config/nginx/snippets/`):

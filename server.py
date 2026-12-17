@@ -35,7 +35,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-from aiohttp import ClientSession, WSMsgType, web
+from aiohttp import ClientSession, ClientTimeout, WSMsgType, web
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -54,6 +54,11 @@ else:
     AUTH_MODE = "basic"
 AUTH_ENABLED = AUTH_MODE != "off"
 PROXY_SECRET = os.environ.get("TL_PROXY_SECRET", "")
+# NPMPlus (since Nov 2026) no longer forwards auth_request identity headers to upstreams,
+# so in proxy mode tapo-live can ask VoidAuth itself using the browser's session cookie.
+VOIDAUTH_URL = os.environ.get("TL_VOIDAUTH_URL", "").rstrip("/")
+VOIDAUTH_TTL = 30.0
+_vo_cache: dict = {}
 ADMIN_GROUPS = {g.strip() for g in os.environ.get("TL_ADMIN_GROUPS", "tapo_admins,auth_admins").split(",") if g.strip()}
 ADMIN_USERS = {u.strip() for u in os.environ.get("TL_ADMIN_USERS", "").split(",") if u.strip()}
 
@@ -517,6 +522,12 @@ def is_authed(request: web.Request) -> bool:
     return hmac.compare_digest(request.cookies.get("tl_auth", ""), auth_token())
 
 
+def _ident_from_headers(user: str, raw_groups: str):
+    groups = [unquote(g.strip()) for g in raw_groups.split(",") if g.strip()]
+    admin = user in ADMIN_USERS or bool(set(groups) & ADMIN_GROUPS)
+    return {"user": user, "groups": groups, "admin": admin}
+
+
 def _proxy_identity(request: web.Request):
     """VoidAuth ProxyAuth identity from the reverse proxy's forwarded headers."""
     if PROXY_SECRET:
@@ -526,9 +537,48 @@ def _proxy_identity(request: web.Request):
     user = request.headers.get("Remote-User", "").strip()
     if not user:
         return None
-    groups = [unquote(g.strip()) for g in request.headers.get("Remote-Groups", "").split(",") if g.strip()]
-    admin = user in ADMIN_USERS or bool(set(groups) & ADMIN_GROUPS)
-    return {"user": user, "groups": groups, "admin": admin}
+    return _ident_from_headers(user, request.headers.get("Remote-Groups", ""))
+
+
+async def _voidauth_identity(request: web.Request):
+    """Ask VoidAuth's auth-request endpoint about the browser's session cookie.
+
+    Used with NPMPlus: it strips Remote-* headers (and no longer forwards them from its
+    own auth_request), so the app verifies the session directly with VoidAuth using the
+    client's cookie + the original URL (needed for VoidAuth's ProxyAuth domain match).
+    """
+    cookie = request.headers.get("Cookie", "")
+    client = request.app.get("client")
+    if not cookie or client is None or not VOIDAUTH_URL:
+        return None
+    host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or request.host or ""
+    proto = request.headers.get("X-Forwarded-Proto") or ("https" if request.secure else "http")
+    url = f"{proto}://{host}{request.raw_path}"
+    key = hashlib.sha256((cookie + "|" + host).encode()).digest()
+    now = time.time()
+    hit = _vo_cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    try:
+        hdrs = {"X-Original-URL": url, "Cookie": cookie}
+        xff = request.headers.get("X-Forwarded-For") or request.remote or ""
+        if xff:
+            hdrs["X-Forwarded-For"] = xff
+        async with client.get(f"{VOIDAUTH_URL}/api/authz/auth-request", headers=hdrs,
+                              allow_redirects=False, timeout=ClientTimeout(total=4)) as r:
+            if r.status != 200:
+                return None
+            user = r.headers.get("Remote-User", "").strip()
+            if not user:
+                return None
+            ident = _ident_from_headers(user, r.headers.get("Remote-Groups", ""))
+    except Exception as e:  # noqa: BLE001
+        log.debug("voidauth auth-request: %s", e)
+        return None
+    if len(_vo_cache) > 1024:
+        _vo_cache.clear()
+    _vo_cache[key] = (now + VOIDAUTH_TTL, ident)
+    return ident
 
 
 def _is_admin_route(request: web.Request) -> bool:
@@ -544,7 +594,10 @@ def _is_admin_route(request: web.Request) -> bool:
 @web.middleware
 async def auth_mw(request: web.Request, handler):
     if AUTH_MODE == "proxy":
-        ident = _proxy_identity(request)
+        if VOIDAUTH_URL:
+            ident = await _voidauth_identity(request)
+        else:
+            ident = _proxy_identity(request)
         if not ident:
             return web.Response(status=401, text="Auth required")
         request["identity"] = ident
