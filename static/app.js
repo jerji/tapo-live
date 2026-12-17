@@ -405,11 +405,10 @@ const $ = id => document.getElementById(id);
 const video = $('video');
 const dot = $('dot'), stateBadge = $('state-badge'), motionBadge = $('motion-badge');
 const qualityBadge = $('quality-badge'), idleOverlay = $('idle-overlay'), viewersEl = $('viewers');
-const modeSeg = $('mode-seg'), qualitySeg = $('quality-seg');
+const qualitySeg = $('quality-seg');
 const soundBtn = $('sound-btn'), talkBtn = $('talk-btn'), snapBtn = $('snap-btn'), hint = $('hint');
 
 const store = {
-  mode: localStorage.getItem('tl_mode') || 'auto',
   quality: localStorage.getItem('tl_quality') || 'tapo',
   hear: clampInt(localStorage.getItem('tl_hear'), 0, 300, 100),
   mic: clampInt(localStorage.getItem('tl_mic'), 0, 200, 100),
@@ -422,7 +421,6 @@ function clampInt(v, lo, hi, dflt) {
 
 let motionActive = false;
 let lastInteraction = 0;
-let idleTimer = 0;
 
 const player = new TapoPlayer(video, (state, detail) => {
   dot.dataset.state = state;
@@ -438,39 +436,19 @@ const player = new TapoPlayer(video, (state, detail) => {
 
 const touch = () => { lastInteraction = Date.now(); };
 
+// The stream is always live — no idle/motion gating.
+function evaluate() { player.connect(); }
+
 function updateMotion(active, ts) {
   motionActive = !!active;
   motionBadge.classList.toggle('on', motionActive);
   document.title = motionActive ? '● Motion — Tapo Live' : 'Tapo Live';
-  evaluate();
-}
-
-function evaluate() {
-  clearTimeout(idleTimer);
-  if (store.mode === 'live') { player.connect(); return; }
-  if (motionActive || Date.now() - lastInteraction < 25000) {
-    player.connect();
-    idleTimer = setTimeout(evaluate, 5000);
-    return;
-  }
-  idleTimer = setTimeout(evaluate, 8000);
 }
 
 function syncButtons() {
-  modeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === store.mode));
   qualitySeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.quality === store.quality));
   qualityBadge.textContent = store.quality === 'tapo' ? '1080p' : '720p';
 }
-
-modeSeg.addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  store.mode = b.dataset.mode;
-  localStorage.setItem('tl_mode', store.mode);
-  touch();
-  syncButtons();
-  if (store.mode === 'live') player.connect(); else evaluate();
-});
 
 qualitySeg.addEventListener('click', e => {
   const b = e.target.closest('button');

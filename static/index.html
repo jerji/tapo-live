@@ -61,15 +61,21 @@
   .vol span{flex:0 0 72px}
   .vol input{flex:1;min-width:0;accent-color:var(--accent)}
   .vol output{flex:0 0 38px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
-  details.adv{font-size:11.5px;color:var(--dim)}
-  details.adv summary{cursor:pointer;padding:2px 4px;user-select:none}
+  details.adv{font-size:12.5px;color:var(--dim)}
+  details.adv summary{list-style:none;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13.5px;font-weight:600}
+  details.adv summary::-webkit-details-marker{display:none}
+  details.adv summary::after{content:"▾";color:var(--accent);font-size:14px;transition:transform .15s}
+  details.adv[open] summary::after{transform:rotate(180deg)}
+  details.adv[open] summary{border-color:var(--accent);margin-bottom:6px}
   details.adv .volumes{margin-top:6px}
+  .cam-audio{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+  .cam-audio .sub{font-size:11.5px;color:var(--dim);padding:0 2px}
   .extras{display:flex;flex-direction:column;gap:8px;margin-top:6px}
   .extras .row{flex-wrap:wrap}
   .btn.small.tgl{padding:7px 10px}
   .btn.small.tgl.on{background:var(--accent);color:#04121f;border-color:transparent}
   .sdline{font-size:11.5px;color:var(--dim)}
-  .stream-select{padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px}
+  .stream-select{appearance:auto;padding:10px 12px;background:var(--surface);border:1px solid var(--accent);border-radius:8px;color:var(--text);font-size:13.5px;font-weight:600;width:100%;cursor:pointer;min-height:42px}
   .rec-item{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 2px;border-top:1px solid var(--border);color:var(--text)}
   .rec-item a{color:var(--accent);text-decoration:none;font-weight:600;margin-left:auto}
   .rec-thumb{width:64px;height:36px;object-fit:cover;border-radius:4px;background:var(--bg);flex:0 0 auto;border:1px solid var(--border);cursor:pointer}
@@ -93,8 +99,8 @@
   <div class="stage">
     <video id="video" muted autoplay playsinline></video>
     <div class="overlay" id="idle-overlay">
-      <div class="big">Idle</div>
-      <div>stream wakes on movement</div>
+      <div class="big">Connecting…</div>
+      <div>starting the camera stream</div>
     </div>
     <div class="badges">
       <span class="badge motion" id="motion-badge">● MOTION</span>
@@ -115,12 +121,6 @@
   </div>
   <div class="controls">
     <div class="row">
-      <div class="seg" id="mode-seg">
-        <button data-mode="auto" class="on">Auto · on motion</button>
-        <button data-mode="live">Always live</button>
-      </div>
-    </div>
-    <div class="row">
       <div class="seg" id="quality-seg">
         <button data-quality="tapo" class="on">1080p</button>
         <button data-quality="tapo_sd">720p</button>
@@ -136,16 +136,16 @@
       <label class="vol" title="Playback volume of the camera audio on this page (up to 300% boost)"><span>Hear</span><input id="vol-hear" type="range" min="0" max="300" step="5"><output id="vol-hear-out"></output></label>
       <label class="vol" title="How loud your voice is sent to the camera speaker (mic gain)"><span>Mic</span><input id="vol-mic" type="range" min="0" max="200" step="5"><output id="vol-mic-out"></output></label>
     </div>
-    <details class="adv" id="cam-audio">
-      <summary>⚙ camera audio levels (shared by all viewers)</summary>
-      <div class="volumes">
-        <label class="vol" title="Speaker volume of the camera itself (what people near the camera hear when you talk)"><span>Cam speaker</span><input id="vol-spk" type="range" min="0" max="100" step="1"><output id="vol-spk-out"></output></label>
-        <label class="vol" title="Microphone volume of the camera itself (what you hear on this page)"><span>Cam mic</span><input id="vol-cmic" type="range" min="0" max="100" step="1"><output id="vol-cmic-out"></output></label>
-      </div>
-    </details>
     <details class="adv" id="extras">
-      <summary>⚙ camera settings &amp; recordings</summary>
+      <summary>⚙ Camera settings &amp; recordings</summary>
       <div class="extras">
+        <div class="cam-audio" id="cam-audio">
+          <div class="sub">Camera audio levels (shared by all viewers)</div>
+          <div class="volumes">
+            <label class="vol" title="Speaker volume of the camera itself (what people near the camera hear when you talk)"><span>Cam speaker</span><input id="vol-spk" type="range" min="0" max="100" step="1"><output id="vol-spk-out"></output></label>
+            <label class="vol" title="Microphone volume of the camera itself (what you hear on this page)"><span>Cam mic</span><input id="vol-cmic" type="range" min="0" max="100" step="1"><output id="vol-cmic-out"></output></label>
+          </div>
+        </div>
         <div class="row">
           <button class="btn small tgl" id="tgl-privacy">🔒 Privacy: OFF</button>
           <button class="btn small tgl" id="tgl-alarm">🔔 Alarm: OFF</button>
@@ -156,7 +156,7 @@
         <div id="rec-list"></div>
       </div>
     </details>
-    <div class="hint" id="hint">Stream is off until movement is detected. D-pad moves the camera, hold the talk button to speak through it.</div>
+    <div class="hint" id="hint">D-pad moves the camera, hold the talk button to speak through it.</div>
   </div>
 </main>
 <div class="modal" id="rec-modal" hidden>
@@ -171,6 +171,6 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 </script>
-<script src="/static/app.js?v=19"></script>
+<script src="/static/app.js?v=20"></script>
 </body>
 </html>

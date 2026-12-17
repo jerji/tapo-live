@@ -58,10 +58,8 @@ VoidAuth: create a **ProxyAuth Domain** for the host with the groups allowed to 
 
 - **WebRTC video/audio** via go2rtc's `tapo://` source (H.264 + PCMA, no transcode).
   `video-rtc`-style WS signalling (`webrtc/offer` ↔ `webrtc/answer`, trickle ICE).
-- **Motion-activated ("Auto · on motion")** — default mode. The stream is idle
-  (disconnected) until the server's frame-differ detects movement, then the page
-  connects on its own and disconnects again ~8 s after motion stops. "Always live"
-  overrides it. Motion badge + tab title update; SSE keeps all clients in sync.
+- **Always live** — the page connects to the stream on load and stays connected.
+  Motion badge + tab title still update from the server's frame-differ over SSE.
 - **Intercom push-to-talk** — hold the talk button. First press negotiates a
   `sendonly` mic transceiver via WebRTC renegotiation (go2rtc backchannel →
   camera speaker, PCMA 8 kHz). Later presses just swap the track — no
@@ -172,14 +170,13 @@ systemctl enable --now go2rtc-tapo tapo-live
 
 **Volume controls**: two per-browser sliders on the main panel — **Hear** 0-300% (the received WebRTC audio track runs `MediaStreamAudioSourceNode → GainNode → MediaStreamDestination` and that destination track is what's attached to the `<video>`, so the gain is in the only audio path; "🔇 Hear" button still unmutes) and **Mic** 0-200% (gain on the outgoing mic before the WebRTC backchannel track). The camera's own **Cam speaker** / **Cam mic** levels (pytapo `setSpeakerVolume` / `setMicrophone`, shared by all viewers, stored in the camera) are behind a collapsed `⚙ camera audio levels` details — they're set-once settings (currently speaker 40, mic 100), not per-session controls.
 
-**Extras panel** (`⚙ camera settings & recordings`, collapsed, loaded on open): three toggle buttons (Privacy / Alarm / Motion detect), SD card usage line, and a recordings browser — date `select`, then one row per clip with a thumbnail (click = play), start→end time, duration, a `▶` in-browser player button (modal, plays `/api/recordings/.../file`; first open downloads the clip — a minute or two — later opens are instant) and a `⬇ MP4` download link. Downloaded clips are remuxed with `-movflags +faststart` (pytapo's MP4 has its moov atom at the end, which made browsers hang before playing).
+**Extras panel** (`⚙ Camera settings & recordings`, collapsed button-style dropdown, loaded on open): camera audio levels (Cam speaker / Cam mic, admins only), three toggle buttons (Privacy / Alarm / Motion detect), SD card usage line, and a recordings browser — date `select`, then one row per clip with a thumbnail (click = play), start→end time, duration, a `▶` in-browser player button (modal, plays `/api/recordings/.../file`; first open downloads the clip — a minute or two — later opens are instant) and a `⬇ MP4` download link. Downloaded clips are remuxed with `-movflags +faststart` (pytapo's MP4 has its moov atom at the end, which made browsers hang before playing).
 
 PTZ controls in the UI: d-pad overlay bottom-right of the video (press & hold to move,
 ⌂ = home) and a button row under the main controls: one button per preset (click = go
 to) with a `⋯` action menu next to it — **Rename…**, **Set to current position**
 (overwrite location in place, same token/name), **Delete** — plus `＋ Save position`
-(prompts for a name and stores the current camera position). Pressing PTZ counts as
-interaction, so in auto mode it wakes the stream.
+(prompts for a name and stores the current camera position). 
 
 ## Motion detector
 
