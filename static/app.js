@@ -872,8 +872,12 @@ $('rec-modal').addEventListener('click', e => { if (e.target === $('rec-modal'))
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rec-modal').hidden) closeRecordingPlayer(); });
 
 $('rec-date').addEventListener('change', () => loadRecordingClips($('rec-date').value));
+const settingsEl = $('cam-settings');
+settingsEl.addEventListener('toggle', () => {
+  if (settingsEl.open) { loadSettings(); loadAudio(); }
+});
 extrasEl.addEventListener('toggle', () => {
-  if (extrasEl.open) { loadSettings(); loadSD(); loadRecordingDates(); }
+  if (extrasEl.open) { loadSD(); loadRecordingDates(); }
 });
 renderSettings();
 
@@ -887,7 +891,7 @@ async function loadMe() {
   } catch (e) {}
   if (!isAdmin) {
     document.body.classList.add('viewer');
-    const ca = $('cam-audio'); if (ca) ca.style.display = 'none';
+    const cs = $('cam-settings'); if (cs) cs.style.display = 'none';
     SETTING_BTNS.forEach(([id]) => { const b = $(id); if (b) { b.disabled = true; b.style.display = 'none'; } });
     if (volSpk) volSpk.disabled = true;
     if (volCmic) volCmic.disabled = true;

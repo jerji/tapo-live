@@ -136,8 +136,8 @@
       <label class="vol" title="Playback volume of the camera audio on this page (up to 300% boost)"><span>Hear</span><input id="vol-hear" type="range" min="0" max="300" step="5"><output id="vol-hear-out"></output></label>
       <label class="vol" title="How loud your voice is sent to the camera speaker (mic gain)"><span>Mic</span><input id="vol-mic" type="range" min="0" max="200" step="5"><output id="vol-mic-out"></output></label>
     </div>
-    <details class="adv" id="extras">
-      <summary>⚙ Camera settings &amp; recordings</summary>
+    <details class="adv" id="cam-settings">
+      <summary>⚙ Camera settings</summary>
       <div class="extras">
         <div class="cam-audio" id="cam-audio">
           <div class="sub">Camera audio levels (shared by all viewers)</div>
@@ -151,6 +151,11 @@
           <button class="btn small tgl" id="tgl-alarm">🔔 Alarm: OFF</button>
           <button class="btn small tgl" id="tgl-motion">🏃 Motion detect: OFF</button>
         </div>
+      </div>
+    </details>
+    <details class="adv" id="extras">
+      <summary>🎥 Recordings</summary>
+      <div class="extras">
         <div class="sdline" id="sd-info"></div>
         <div class="row"><select id="rec-date" class="stream-select" style="flex:1"></select></div>
         <div id="rec-list"></div>
@@ -171,6 +176,6 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 </script>
-<script src="/static/app.js?v=20"></script>
+<script src="/static/app.js?v=21"></script>
 </body>
 </html>

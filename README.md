@@ -170,7 +170,11 @@ systemctl enable --now go2rtc-tapo tapo-live
 
 **Volume controls**: two per-browser sliders on the main panel — **Hear** 0-300% (the received WebRTC audio track runs `MediaStreamAudioSourceNode → GainNode → MediaStreamDestination` and that destination track is what's attached to the `<video>`, so the gain is in the only audio path; "🔇 Hear" button still unmutes) and **Mic** 0-200% (gain on the outgoing mic before the WebRTC backchannel track). The camera's own **Cam speaker** / **Cam mic** levels (pytapo `setSpeakerVolume` / `setMicrophone`, shared by all viewers, stored in the camera) are behind a collapsed `⚙ camera audio levels` details — they're set-once settings (currently speaker 40, mic 100), not per-session controls.
 
-**Extras panel** (`⚙ Camera settings & recordings`, collapsed button-style dropdown, loaded on open): camera audio levels (Cam speaker / Cam mic, admins only), three toggle buttons (Privacy / Alarm / Motion detect), SD card usage line, and a recordings browser — date `select`, then one row per clip with a thumbnail (click = play), start→end time, duration, a `▶` in-browser player button (modal, plays `/api/recordings/.../file`; first open downloads the clip — a minute or two — later opens are instant) and a `⬇ MP4` download link. Downloaded clips are remuxed with `-movflags +faststart` (pytapo's MP4 has its moov atom at the end, which made browsers hang before playing).
+Two button-style dropdowns, both loaded on open:
+
+**Camera settings** (`⚙ Camera settings`, admins only — hidden for viewers): camera audio levels (Cam speaker / Cam mic) and three toggle buttons (Privacy / Alarm / Motion detect).
+
+**Recordings** (`🎥 Recordings`): SD card usage line and a recordings browser — date `select`, then one row per clip with a thumbnail (click = play), start→end time, duration, a `▶` in-browser player button (modal, plays `/api/recordings/.../file`; first open downloads the clip — a minute or two — later opens are instant) and a `⬇ MP4` download link. Downloaded clips are remuxed with `-movflags +faststart` (pytapo's MP4 has its moov atom at the end, which made browsers hang before playing).
 
 PTZ controls in the UI: d-pad overlay bottom-right of the video (press & hold to move,
 ⌂ = home) and a button row under the main controls: one button per preset (click = go
