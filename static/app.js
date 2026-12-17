@@ -40,6 +40,29 @@ class TapoPlayer {
 
   _emit(state, detail) { try { this.onState(state, detail); } catch (e) {} }
 
+  // Try to start playback. Some mobile/PWA browsers reject play() on launch until
+  // there's a user gesture; in that case retry muted and arm a one-shot gesture hook.
+  _playVideo() {
+    const v = this.video;
+    const p = v.play();
+    if (!p || !p.catch) return;
+    p.catch(() => {
+      try { v.muted = true; } catch (e) {}
+      v.play().catch(() => this._armGesturePlay());
+    });
+  }
+
+  _armGesturePlay() {
+    if (this._gestureArmed) return;
+    this._gestureArmed = true;
+    const go = () => {
+      this._gestureArmed = false;
+      ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.removeEventListener(ev, go, true));
+      try { this.video.play().catch(() => {}); } catch (e) {}
+    };
+    ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, go, true));
+  }
+
   setQuality(src) {
     if (this.src === src) return;
     this.src = src;
@@ -145,7 +168,7 @@ class TapoPlayer {
       this.httpTimer = setTimeout(() => { if (this.want && this.run === run) this._startHttp(); }, 3000);
     };
     this._startHttpWatchdog(run);
-    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    this._playVideo();
     console.info('player: WebRTC unavailable — using HTTPS stream fallback (no intercom, ~1 s latency)');
   }
 
@@ -233,7 +256,7 @@ class TapoPlayer {
       try { outTracks = [...vt, routeCameraAudio(at[0])]; } catch (e) { console.warn('listen graph', e); }
     }
     this.video.srcObject = new MediaStream(outTracks);
-    this.video.play().catch(() => {});
+    this._playVideo();
   }
 
   _startWatchdog(pc, run) {
@@ -897,6 +920,19 @@ async function loadMe() {
     if (volCmic) volCmic.disabled = true;
   }
 }
+
+// Resume on app foreground / bfcache restore: reconnect if the stream dropped while
+// the PWA was backgrounded, and nudge playback (some browsers pause hidden tabs).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (player.want && !player.connected) { player.connect(); }
+  if (player.want) player._playVideo();
+});
+window.addEventListener('pageshow', e => { if (e.persisted) { evaluate(); player._playVideo(); } });
+document.addEventListener('pointerdown', () => {
+  if (player.want && !player.connected) player.connect();
+  if (player.want) { try { player.video.play().catch(() => {}); } catch (e) {} }
+}, { capture: true, passive: true });
 
 syncButtons();
 player.setQuality(store.quality);
