@@ -43,19 +43,18 @@ CERT = Path(os.environ.get("TL_CERT_PATH", str(HERE / "cert.pem")))
 KEY = Path(os.environ.get("TL_KEY_PATH", str(HERE / "key.pem")))
 AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET_PATH", str(HERE / ".auth_secret")))
 # TL_AUTH: "1" (default) = built-in Basic-auth cookie; "0" = no auth;
-# "proxy" = trust VoidAuth ProxyAuth headers from the reverse proxy
-# (Remote-User / Remote-Groups, optionally gated by X-Proxy-Secret).
+# "voidauth" = VoidAuth ProxyAuth (NPMPlus Auth Request -> VoidAuth): the browser's
+# session cookie is verified against VoidAuth's /api/authz/auth-request endpoint
+# (TL_VOIDAUTH_URL) which returns Remote-User / Remote-Groups.
 _AUTH_RAW = os.environ.get("TL_AUTH", "1").strip().lower()
 if _AUTH_RAW in ("0", "false", "no", "off", ""):
     AUTH_MODE = "off"
-elif _AUTH_RAW == "proxy":
-    AUTH_MODE = "proxy"
+elif _AUTH_RAW in ("voidauth", "proxy"):
+    AUTH_MODE = "voidauth"
 else:
     AUTH_MODE = "basic"
 AUTH_ENABLED = AUTH_MODE != "off"
-PROXY_SECRET = os.environ.get("TL_PROXY_SECRET", "")
-# NPMPlus (since Nov 2026) no longer forwards auth_request identity headers to upstreams,
-# so in proxy mode tapo-live can ask VoidAuth itself using the browser's session cookie.
+# VoidAuth base URL, e.g. http://192.168.1.27:2445 (required for TL_AUTH=voidauth)
 VOIDAUTH_URL = os.environ.get("TL_VOIDAUTH_URL", "").rstrip("/")
 VOIDAUTH_TTL = 30.0
 _vo_cache: dict = {}
@@ -528,24 +527,11 @@ def _ident_from_headers(user: str, raw_groups: str):
     return {"user": user, "groups": groups, "admin": admin}
 
 
-def _proxy_identity(request: web.Request):
-    """VoidAuth ProxyAuth identity from the reverse proxy's forwarded headers."""
-    if PROXY_SECRET:
-        got = request.headers.get("X-Proxy-Secret", "")
-        if not hmac.compare_digest(got, PROXY_SECRET):
-            return None
-    user = request.headers.get("Remote-User", "").strip()
-    if not user:
-        return None
-    return _ident_from_headers(user, request.headers.get("Remote-Groups", ""))
-
-
 async def _voidauth_identity(request: web.Request):
     """Ask VoidAuth's auth-request endpoint about the browser's session cookie.
 
-    Used with NPMPlus: it strips Remote-* headers (and no longer forwards them from its
-    own auth_request), so the app verifies the session directly with VoidAuth using the
-    client's cookie + the original URL (needed for VoidAuth's ProxyAuth domain match).
+    Sends the client's Cookie + X-Original-URL (VoidAuth matches the ProxyAuth domain
+    against that URL) and reads Remote-User / Remote-Groups from the 200 response.
     """
     cookie = request.headers.get("Cookie", "")
     client = request.app.get("client")
@@ -582,7 +568,7 @@ async def _voidauth_identity(request: web.Request):
 
 
 def _is_admin_route(request: web.Request) -> bool:
-    """Camera-modifying actions: only admins in proxy-auth mode."""
+    """Camera-modifying actions: only admins in voidauth mode."""
     path, method = request.path, request.method
     if method == "POST" and path in ("/api/settings", "/api/audio", "/api/presets"):
         return True
@@ -593,11 +579,8 @@ def _is_admin_route(request: web.Request) -> bool:
 
 @web.middleware
 async def auth_mw(request: web.Request, handler):
-    if AUTH_MODE == "proxy":
-        if VOIDAUTH_URL:
-            ident = await _voidauth_identity(request)
-        else:
-            ident = _proxy_identity(request)
+    if AUTH_MODE == "voidauth":
+        ident = await _voidauth_identity(request) if VOIDAUTH_URL else None
         if not ident:
             return web.Response(status=401, text="Auth required")
         request["identity"] = ident

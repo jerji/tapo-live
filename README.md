@@ -23,44 +23,34 @@ To turn HTTPS off completely, set `TL_HTTPS=0` in `.env` (and drop the `TL_CERT_
 Caveat: browsers only allow the microphone in a secure context, so push-to-talk needs either
 that HTTPS listener, a `localhost` origin, or an HTTPS reverse proxy in front of :5000.
 
+- Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE) — the default (`TL_AUTH=1`)
+
 Auth modes (`TL_AUTH` in `.env`): `1` (default) = built-in HTTP Basic + cookie; `0`/`--no-auth` = none;
-`proxy` = trust [VoidAuth](https://github.com/voidauth/voidauth) ProxyAuth headers from the reverse proxy.
+`voidauth` = [VoidAuth](https://github.com/voidauth/voidauth) ProxyAuth via NPMPlus.
 
-### VoidAuth ProxyAuth: viewers vs admins (`TL_AUTH=proxy`)
+### VoidAuth: viewers vs admins (`TL_AUTH=voidauth`)
 
-VoidAuth's nginx auth_request flow returns `Remote-User` and `Remote-Groups` (comma separated);
-with `TL_AUTH=proxy`, tapo-live reads them:
+NPMPlus proxy host for the camera: set **Auth Request → VoidAuth** (NPMPlus's VoidAuth integration handles
+the login / redirect gate). NPMPlus does not forward identity headers to the upstream, so tapo-live checks
+the browser's VoidAuth session cookie itself: with `TL_VOIDAUTH_URL` set it calls
+`<voidauth>/api/authz/auth-request` with the request's `Cookie` and `X-Original-URL` and reads
+`Remote-User` / `Remote-Groups` (30 s cache). Nothing else to configure in NPMPlus.
 
 - every authenticated user can watch, use PTZ / preset goto, snapshot, recordings, etc.
 - **admins** are users in `TL_ADMIN_GROUPS` (default `tapo_admins,auth_admins`) or `TL_ADMIN_USERS`;
   only they can change camera settings (`POST /api/settings`), camera audio levels (`POST /api/audio`),
   save/rename/delete presets — other users get `403` from the API and the UI hides those controls.
 - `GET /api/me` returns `{user, groups, admin}`.
-- **NPMPlus note**: NPMPlus's built-in VoidAuth Auth Request only gates access — since Nov 2026 it strips
-  incoming `Remote-*` headers and no longer forwards them from the auth_request response
-  (commit `02883a85`, "don't send auth request identity headers to upstreams"). For NPMPlus set
-  `TL_VOIDAUTH_URL=http://<voidauth>:2445` instead: tapo-live asks VoidAuth's `/api/authz/auth-request`
-  itself using the browser's session cookie + `X-Original-URL` (30 s cache), so no custom nginx config or
-  forwarded headers are needed and identity can't be spoofed from port 5000.
-- Classic nginx-snippet setups (headers forwarded): set `TL_PROXY_SECRET` and send `X-Proxy-Secret`.
 
-In NPM/NPMPlus (Advanced tab of the proxy host, snippets per the VoidAuth docs, mounted at
-`/config/nginx/snippets/`):
-
-```nginx
-include /config/nginx/snippets/auth-location.conf;
-location / {
-  include /config/nginx/snippets/proxy.conf;
-  include /config/nginx/snippets/websockets.conf;
-  include /config/nginx/snippets/proxy-auth.conf;   # auth_request + Remote-* headers
-  proxy_set_header X-Proxy-Secret "changeme";        # same value as TL_PROXY_SECRET
-  proxy_pass $forward_scheme://$server:$port;
-}
+Required `.env`:
+```
+TL_AUTH=voidauth
+TL_VOIDAUTH_URL=http://<voidauth-host>:2445
+TL_ADMIN_GROUPS=tapo_admins,auth_admins
 ```
 
-Create a VoidAuth ProxyAuth Domain for the host with the groups allowed to access it (viewers) —
-the app itself decides admin rights from the forwarded groups.
-- Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE)
+VoidAuth: create a **ProxyAuth Domain** for `tapo.jouellet.net` with the groups allowed to access it
+(e.g. viewers); add your admin account to `tapo_admins`. Group changes are picked up within ~30 s.
 
 ## Features
 

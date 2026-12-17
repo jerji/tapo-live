@@ -6,7 +6,7 @@
  */
 'use strict';
 
-// role from the server (/api/me): in proxy-auth mode non-admin viewers can watch and
+// role from the server (/api/me): in voidauth mode non-admin viewers can watch and
 // move the camera but not change settings/audio/presets.
 let isAdmin = true;
 
