@@ -23,8 +23,38 @@ To turn HTTPS off completely, set `TL_HTTPS=0` in `.env` (and drop the `TL_CERT_
 Caveat: browsers only allow the microphone in a secure context, so push-to-talk needs either
 that HTTPS listener, a `localhost` origin, or an HTTPS reverse proxy in front of :5000.
 
-Built-in auth (HTTP Basic + cookie) can be disabled with `TL_AUTH=0` in `.env` (or `--no-auth`)
-if an authenticating reverse proxy sits in front — all routes are then open.
+Auth modes (`TL_AUTH` in `.env`): `1` (default) = built-in HTTP Basic + cookie; `0`/`--no-auth` = none;
+`proxy` = trust [VoidAuth](https://github.com/voidauth/voidauth) ProxyAuth headers from the reverse proxy.
+
+### VoidAuth ProxyAuth: viewers vs admins (`TL_AUTH=proxy`)
+
+VoidAuth's nginx auth_request flow returns `Remote-User` and `Remote-Groups` (comma separated);
+with `TL_AUTH=proxy`, tapo-live reads them:
+
+- every authenticated user can watch, use PTZ / preset goto, snapshot, recordings, etc.
+- **admins** are users in `TL_ADMIN_GROUPS` (default `tapo_admins,auth_admins`) or `TL_ADMIN_USERS`;
+  only they can change camera settings (`POST /api/settings`), camera audio levels (`POST /api/audio`),
+  save/rename/delete presets — other users get `403` from the API and the UI hides those controls.
+- `GET /api/me` returns `{user, groups, admin}`.
+- Set `TL_PROXY_SECRET` and send the same value as `X-Proxy-Secret` from the proxy — otherwise anything
+  that can reach port 5000 could spoof `Remote-*` headers.
+
+In NPM/NPMPlus (Advanced tab of the proxy host, snippets per the VoidAuth docs, mounted at
+`/config/nginx/snippets/`):
+
+```nginx
+include /config/nginx/snippets/auth-location.conf;
+location / {
+  include /config/nginx/snippets/proxy.conf;
+  include /config/nginx/snippets/websockets.conf;
+  include /config/nginx/snippets/proxy-auth.conf;   # auth_request + Remote-* headers
+  proxy_set_header X-Proxy-Secret "changeme";        # same value as TL_PROXY_SECRET
+  proxy_pass $forward_scheme://$server:$port;
+}
+```
+
+Create a VoidAuth ProxyAuth Domain for the host with the groups allowed to access it (viewers) —
+the app itself decides admin rights from the forwarded groups.
 - Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE)
 
 ## Features

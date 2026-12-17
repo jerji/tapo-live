@@ -33,6 +33,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 from aiohttp import ClientSession, WSMsgType, web
 
@@ -41,9 +42,20 @@ STATIC = HERE / "static"
 CERT = Path(os.environ.get("TL_CERT_PATH", str(HERE / "cert.pem")))
 KEY = Path(os.environ.get("TL_KEY_PATH", str(HERE / "key.pem")))
 AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET_PATH", str(HERE / ".auth_secret")))
-# Set TL_AUTH=0 (or --no-auth) to disable built-in Basic-auth/cookie auth
-# (e.g. when authentication is handled by a reverse proxy).
-AUTH_ENABLED = os.environ.get("TL_AUTH", "1").strip().lower() not in ("0", "false", "no", "off", "")
+# TL_AUTH: "1" (default) = built-in Basic-auth cookie; "0" = no auth;
+# "proxy" = trust VoidAuth ProxyAuth headers from the reverse proxy
+# (Remote-User / Remote-Groups, optionally gated by X-Proxy-Secret).
+_AUTH_RAW = os.environ.get("TL_AUTH", "1").strip().lower()
+if _AUTH_RAW in ("0", "false", "no", "off", ""):
+    AUTH_MODE = "off"
+elif _AUTH_RAW == "proxy":
+    AUTH_MODE = "proxy"
+else:
+    AUTH_MODE = "basic"
+AUTH_ENABLED = AUTH_MODE != "off"
+PROXY_SECRET = os.environ.get("TL_PROXY_SECRET", "")
+ADMIN_GROUPS = {g.strip() for g in os.environ.get("TL_ADMIN_GROUPS", "tapo_admins,auth_admins").split(",") if g.strip()}
+ADMIN_USERS = {u.strip() for u in os.environ.get("TL_ADMIN_USERS", "").split(",") if u.strip()}
 
 TL_USER = os.environ.get("TL_USER", "admin")
 TL_PASS = os.environ.get("TL_PASS", "tapo")
@@ -486,7 +498,7 @@ def _secret() -> bytes:
     return s
 
 
-_SECRET = _secret() if AUTH_ENABLED else b""
+_SECRET = _secret() if AUTH_MODE == "basic" else b""
 
 
 def auth_token() -> str:
@@ -505,9 +517,41 @@ def is_authed(request: web.Request) -> bool:
     return hmac.compare_digest(request.cookies.get("tl_auth", ""), auth_token())
 
 
+def _proxy_identity(request: web.Request):
+    """VoidAuth ProxyAuth identity from the reverse proxy's forwarded headers."""
+    if PROXY_SECRET:
+        got = request.headers.get("X-Proxy-Secret", "")
+        if not hmac.compare_digest(got, PROXY_SECRET):
+            return None
+    user = request.headers.get("Remote-User", "").strip()
+    if not user:
+        return None
+    groups = [unquote(g.strip()) for g in request.headers.get("Remote-Groups", "").split(",") if g.strip()]
+    admin = user in ADMIN_USERS or bool(set(groups) & ADMIN_GROUPS)
+    return {"user": user, "groups": groups, "admin": admin}
+
+
+def _is_admin_route(request: web.Request) -> bool:
+    """Camera-modifying actions: only admins in proxy-auth mode."""
+    path, method = request.path, request.method
+    if method == "POST" and path in ("/api/settings", "/api/audio", "/api/presets"):
+        return True
+    if method in ("PATCH", "DELETE") and path.startswith("/api/presets/"):
+        return True
+    return False
+
+
 @web.middleware
 async def auth_mw(request: web.Request, handler):
-    if AUTH_ENABLED and not is_authed(request):
+    if AUTH_MODE == "proxy":
+        ident = _proxy_identity(request)
+        if not ident:
+            return web.Response(status=401, text="Auth required")
+        request["identity"] = ident
+        if _is_admin_route(request) and not ident["admin"]:
+            return web.json_response({"ok": False, "error": "admin required"}, status=403)
+        return await handler(request)
+    if AUTH_MODE == "basic" and not is_authed(request):
         return web.Response(
             status=401,
             text="Auth required",
@@ -626,7 +670,7 @@ async def motion_loop() -> None:
 async def index(request: web.Request) -> web.StreamResponse:
     resp = web.FileResponse(STATIC / "index.html")
     resp.headers["Cache-Control"] = "no-cache"
-    if AUTH_ENABLED:
+    if AUTH_MODE == "basic":
         resp.set_cookie("tl_auth", auth_token(), httponly=True, samesite="Lax",
                         secure=request.secure, max_age=86400 * 30)
     return resp
@@ -1046,6 +1090,15 @@ async def api_recording_thumb(request: web.Request) -> web.Response:
                         headers={"Cache-Control": "private, max-age=86400"})
 
 
+async def api_me(request: web.Request) -> web.Response:
+    ident = request.get("identity")
+    if ident:
+        return web.json_response({"ok": True, **ident})
+    if AUTH_MODE == "basic":
+        return web.json_response({"ok": True, "user": TL_USER, "groups": [], "admin": True})
+    return web.json_response({"ok": True, "user": None, "groups": [], "admin": True})
+
+
 async def api_info(request: web.Request) -> web.Response:
     try:
         info = await asyncio.to_thread(_device_info)
@@ -1106,6 +1159,7 @@ def make_app() -> web.Application:
     app.router.add_get("/api/recordings/{date}/{clip}/file", api_recording_file)
     app.router.add_get("/api/recordings/{date}/{clip}/thumb", api_recording_thumb)
     app.router.add_get("/api/info", api_info)
+    app.router.add_get("/api/me", api_me)
     app.router.add_static("/static/", STATIC, show_index=False)
     return app
 
@@ -1119,8 +1173,9 @@ async def main() -> None:
     parser.add_argument("--no-https", action="store_true")
     parser.add_argument("--no-auth", action="store_true")
     args = parser.parse_args()
-    global AUTH_ENABLED
+    global AUTH_MODE, AUTH_ENABLED
     if args.no_auth:
+        AUTH_MODE = "off"
         AUTH_ENABLED = False
     https_enabled = not args.no_https and os.environ.get("TL_HTTPS", "1").strip().lower() not in ("0", "false", "no", "off", "")
 

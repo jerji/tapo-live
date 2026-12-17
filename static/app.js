@@ -6,6 +6,10 @@
  */
 'use strict';
 
+// role from the server (/api/me): in proxy-auth mode non-admin viewers can watch and
+// move the camera but not change settings/audio/presets.
+let isAdmin = true;
+
 // TURN/STUN servers from the server's TURN_* env (empty list when none configured).
 const __iceReady = fetch('/api/ice').then(r => r.ok ? r.json() : null).then(d => (d && d.iceServers) || []).catch(() => []);
 
@@ -597,6 +601,7 @@ window.addEventListener('resize', closePresetMenu);
 
 function openPresetMenu(anchor, p) {
   closePresetMenu();
+  if (!isAdmin) return;
   const label = p.name || p.token;
   const m = document.createElement('div');
   m.className = 'preset-menu';
@@ -661,14 +666,19 @@ async function loadPresets() {
         touch(); evaluate();
         fetch(`/api/presets/${encodeURIComponent(p.token)}/goto`, { method: 'POST' }).catch(() => {});
       });
-      const menuBtn = document.createElement('button');
-      menuBtn.className = 'btn small px';
-      menuBtn.textContent = '⋯';
-      menuBtn.title = 'Preset actions';
-      menuBtn.addEventListener('click', e => { e.stopPropagation(); openPresetMenu(menuBtn, p); });
-      wrap.append(b, menuBtn);
+      if (isAdmin) {
+        const menuBtn = document.createElement('button');
+        menuBtn.className = 'btn small px';
+        menuBtn.textContent = '⋯';
+        menuBtn.title = 'Preset actions';
+        menuBtn.addEventListener('click', e => { e.stopPropagation(); openPresetMenu(menuBtn, p); });
+        wrap.append(b, menuBtn);
+      } else {
+        wrap.append(b);
+      }
       row.appendChild(wrap);
     });
+    if (!isAdmin) return;
     const add = document.createElement('button');
     add.className = 'btn small';
     add.textContent = '＋ Save position';
@@ -889,8 +899,26 @@ extrasEl.addEventListener('toggle', () => {
 });
 renderSettings();
 
+async function loadMe() {
+  try {
+    const r = await fetch('/api/me');
+    if (r.ok) {
+      const j = await r.json();
+      isAdmin = j.admin !== false;
+    }
+  } catch (e) {}
+  if (!isAdmin) {
+    document.body.classList.add('viewer');
+    const ca = $('cam-audio'); if (ca) ca.style.display = 'none';
+    SETTING_BTNS.forEach(([id]) => { const b = $(id); if (b) { b.disabled = true; b.style.display = 'none'; } });
+    if (volSpk) volSpk.disabled = true;
+    if (volCmic) volCmic.disabled = true;
+  }
+}
+
 syncButtons();
 player.setQuality(store.quality);
 evaluate();
 loadPresets();
 loadAudio();
+loadMe().then(loadPresets);
