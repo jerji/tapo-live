@@ -532,39 +532,44 @@ async def _voidauth_identity(request: web.Request):
 
     Sends the client's Cookie + X-Original-URL (VoidAuth matches the ProxyAuth domain
     against that URL) and reads Remote-User / Remote-Groups from the 200 response.
+    Returns (identity, redirect_url): when not logged in VoidAuth answers 401 with a
+    Location header pointing at its login flow, which we can hand to the browser.
     """
     cookie = request.headers.get("Cookie", "")
     client = request.app.get("client")
-    if not cookie or client is None or not VOIDAUTH_URL:
-        return None
+    if client is None or not VOIDAUTH_URL:
+        return None, None
     host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or request.host or ""
     proto = request.headers.get("X-Forwarded-Proto") or ("https" if request.secure else "http")
     url = f"{proto}://{host}{request.raw_path}"
     key = hashlib.sha256((cookie + "|" + host).encode()).digest()
     now = time.time()
     hit = _vo_cache.get(key)
-    if hit and hit[0] > now:
-        return hit[1]
+    if cookie and hit and hit[0] > now:
+        return hit[1], None
     try:
-        hdrs = {"X-Original-URL": url, "Cookie": cookie}
+        hdrs = {"X-Original-URL": url}
+        if cookie:
+            hdrs["Cookie"] = cookie
         xff = request.headers.get("X-Forwarded-For") or request.remote or ""
         if xff:
             hdrs["X-Forwarded-For"] = xff
         async with client.get(f"{VOIDAUTH_URL}/api/authz/auth-request", headers=hdrs,
                               allow_redirects=False, timeout=ClientTimeout(total=4)) as r:
             if r.status != 200:
-                return None
+                return None, r.headers.get("Location")
             user = r.headers.get("Remote-User", "").strip()
             if not user:
-                return None
+                return None, None
             ident = _ident_from_headers(user, r.headers.get("Remote-Groups", ""))
     except Exception as e:  # noqa: BLE001
         log.debug("voidauth auth-request: %s", e)
-        return None
+        return None, None
     if len(_vo_cache) > 1024:
         _vo_cache.clear()
-    _vo_cache[key] = (now + VOIDAUTH_TTL, ident)
-    return ident
+    if cookie:
+        _vo_cache[key] = (now + VOIDAUTH_TTL, ident)
+    return ident, None
 
 
 def _is_admin_route(request: web.Request) -> bool:
@@ -580,8 +585,12 @@ def _is_admin_route(request: web.Request) -> bool:
 @web.middleware
 async def auth_mw(request: web.Request, handler):
     if AUTH_MODE == "voidauth":
-        ident = await _voidauth_identity(request) if VOIDAUTH_URL else None
+        ident, redirect = await _voidauth_identity(request) if VOIDAUTH_URL else (None, None)
         if not ident:
+            # Not logged in: send browsers to VoidAuth's login flow (401 Location),
+            # API/fetch callers just get 401.
+            if redirect and request.method == "GET" and not request.path.startswith("/api/"):
+                return web.Response(status=302, headers={"Location": redirect})
             return web.Response(status=401, text="Auth required")
         request["identity"] = ident
         if _is_admin_route(request) and not ident["admin"]:

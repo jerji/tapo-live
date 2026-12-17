@@ -25,16 +25,18 @@ that HTTPS listener, a `localhost` origin, or an HTTPS reverse proxy in front of
 
 - Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE) — the default (`TL_AUTH=1`)
 
+- Auth: `admin` / `tapo` (HTTP Basic; the UI also sets an auth cookie for WS/SSE) — the default (`TL_AUTH=1`)
+
 Auth modes (`TL_AUTH` in `.env`): `1` (default) = built-in HTTP Basic + cookie; `0`/`--no-auth` = none;
-`voidauth` = [VoidAuth](https://github.com/voidauth/voidauth) ProxyAuth via NPMPlus.
+`voidauth` = [VoidAuth](https://github.com/voidauth/voidauth) ProxyAuth.
 
 ### VoidAuth: viewers vs admins (`TL_AUTH=voidauth`)
 
-NPMPlus proxy host for the camera: set **Auth Request → VoidAuth** (NPMPlus's VoidAuth integration handles
-the login / redirect gate). NPMPlus does not forward identity headers to the upstream, so tapo-live checks
-the browser's VoidAuth session cookie itself: with `TL_VOIDAUTH_URL` set it calls
-`<voidauth>/api/authz/auth-request` with the request's `Cookie` and `X-Original-URL` and reads
-`Remote-User` / `Remote-Groups` (30 s cache). Nothing else to configure in NPMPlus.
+With `TL_VOIDAUTH_URL` pointing at VoidAuth, tapo-live verifies every request against
+`<voidauth>/api/authz/auth-request`, forwarding the browser's `Cookie` and an `X-Original-URL` (VoidAuth
+matches its ProxyAuth domain against that URL) and reading `Remote-User` / `Remote-Groups` from the
+200 response (identity cached 30 s). Unauthenticated browser requests are redirected (302) to the login
+URL VoidAuth returns in the `Location` header of its 401; `/api/*` requests get a plain 401.
 
 - every authenticated user can watch, use PTZ / preset goto, snapshot, recordings, etc.
 - **admins** are users in `TL_ADMIN_GROUPS` (default `tapo_admins,auth_admins`) or `TL_ADMIN_USERS`;
@@ -49,7 +51,7 @@ TL_VOIDAUTH_URL=http://<voidauth-host>:2445
 TL_ADMIN_GROUPS=tapo_admins,auth_admins
 ```
 
-VoidAuth: create a **ProxyAuth Domain** for `tapo.jouellet.net` with the groups allowed to access it
+VoidAuth: create a **ProxyAuth Domain** for the host with the groups allowed to access it
 (e.g. viewers); add your admin account to `tapo_admins`. Group changes are picked up within ~30 s.
 
 ## Features
