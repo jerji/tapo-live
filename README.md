@@ -102,17 +102,18 @@ the network — tapo-live reaches them at `http://go2rtc:1984` / `rtsp://go2rtc:
 `MOTION_RTSP` compose defaults). `./data` is mounted at `/data` for `cert.pem`, `key.pem` and the cookie
 secret.
 
-go2rtc's config (`./go2rtc/go2rtc.yaml`) is **generated automatically** on `docker compose up` by the
-one-shot `go2rtc-init` service (`init_go2rtc.py`) from the same `.env`: `CAM_IP`, the uppercase SHA-256 of
-`CAM_PASS`, `HOST_LAN_IP` (the docker host's LAN IP), `WEBRTC_PORT`, and any `EXTRA_CANDIDATES`
-(`host:port` list, e.g. the public IP/DDNS name:8555 for access from outside — forward that UDP+TCP port). Existing `go2rtc/go2rtc.yaml` is left
-alone unless `FORCE_GO2RTC=1` (or you delete it). `deploy/go2rtc.yaml.example` is only a reference for the systemd
-install.
+go2rtc's config (`./go2rtc/go2rtc.yaml`) is **generated automatically at startup** by `tapo-live`
+(`init_go2rtc.py`, `GO2RTC_CONFIG_PATH=/config/go2rtc.yaml`) from the same `.env`: `CAM_IP`, the uppercase
+SHA-256 of `CAM_PASS`, `HOST_LAN_IP` (the docker host's LAN IP), `WEBRTC_PORT`, and any
+`EXTRA_CANDIDATES` (`host:port` list, e.g. the public IP/DDNS name:8555 for access from outside — forward
+that UDP+TCP port). Both containers share the `./go2rtc` volume; `go2rtc`'s command waits for the file to
+appear, then starts. Existing `go2rtc/go2rtc.yaml` is left alone unless `FORCE_GO2RTC=1` (or you delete
+it). `deploy/go2rtc.yaml.example` is only a reference for the systemd install.
 
 Remote access behind the HTTPS proxy: WebRTC media goes direct to `:8555` (LAN only). If
 WebRTC fails twice (remote client, nothing reachable) — or the browser can't negotiate a
 video track — the page automatically falls back to `GET /api/stream?src=tapo` (go2rtc's
-fMP4 proxied by tapo-live), which rides the same HTTPS connection through NPM: all ports
+fMP4 proxied by tapo-live), which rides the same HTTPS connection through the reverse proxy: all ports
 other than 443 can stay closed. That mode has ~1 s latency and no push-to-talk; LAN clients
 keep WebRTC with intercom. `EXTRA_CANDIDATES` in `.env` adds public WebRTC candidates for
 those who do forward 8555. For full-feature remote access without opening any home port,

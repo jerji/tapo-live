@@ -53,6 +53,19 @@ elif _AUTH_RAW in ("voidauth", "proxy"):
 else:
     AUTH_MODE = "basic"
 AUTH_ENABLED = AUTH_MODE != "off"
+# Docker stack: tapo-live generates go2rtc's config at startup (shared ./go2rtc volume).
+GO2RTC_CONFIG_PATH = os.environ.get("GO2RTC_CONFIG_PATH", "").strip()
+if GO2RTC_CONFIG_PATH:
+    _cfg_log = logging.getLogger("tapo-live")
+    try:
+        import init_go2rtc
+        init_go2rtc.main(GO2RTC_CONFIG_PATH)
+    except SystemExit as _e:
+        if _e.code not in (0, None):
+            _cfg_log.warning("init_go2rtc: %s", _e.code)
+    except Exception:  # noqa: BLE001
+        _cfg_log.exception("init_go2rtc failed")
+
 # VoidAuth base URL, e.g. http://voidauth:2445 (required for TL_AUTH=voidauth)
 VOIDAUTH_URL = os.environ.get("TL_VOIDAUTH_URL", "").rstrip("/")
 VOIDAUTH_TTL = 30.0

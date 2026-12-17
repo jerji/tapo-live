@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate go2rtc.yaml from the same .env the rest of the stack uses.
 
-Runs as a one-shot compose init service before go2rtc starts (plain bridge
-networking; HOST_LAN_IP in .env supplies the WebRTC candidate address).
+Called by server.py at startup when GO2RTC_CONFIG_PATH is set (and usable as a
+standalone script). HOST_LAN_IP in .env supplies the WebRTC candidate address.
 
 Reads:  CAM_IP, CAM_PASS (TP-Link cloud password), WEBRTC_PORT (default 8555),
         HOST_LAN_IP (LAN IP of the docker host — the WebRTC candidate),
@@ -12,6 +12,8 @@ Reads:  CAM_IP, CAM_PASS (TP-Link cloud password), WEBRTC_PORT (default 8555),
         relay for browsers that can't reach the host directly),
         FORCE_GO2RTC (1 = overwrite existing).
 Usage:  python init_go2rtc.py [output path, default /config/go2rtc.yaml]
+Also imported by server.py at startup when GO2RTC_CONFIG_PATH is set (Docker stack:
+tapo-live writes the file, go2rtc waits for it — no separate init container).
 """
 import hashlib
 import os
@@ -24,8 +26,8 @@ INTERNAL_RTSP = 8554  # container-internal, never published
 INTERNAL_WEBRTC = 8555
 
 
-def main() -> None:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "/config/go2rtc.yaml")
+def main(out_arg=None) -> None:
+    out = Path(out_arg or (sys.argv[1] if len(sys.argv) > 1 else "/config/go2rtc.yaml"))
     if out.exists() and os.environ.get("FORCE_GO2RTC", "").strip().lower() not in ("1", "true", "yes"):
         print(f"init_go2rtc: {out} already exists, leaving it (FORCE_GO2RTC=1 to overwrite)")
         return
