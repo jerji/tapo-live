@@ -775,7 +775,7 @@ async function loadSD() {
     const j = await r.json().catch(() => null);
     const el = $('sd-info');
     if (!r.ok || !j || !j.ok) { el.textContent = '💾 SD: ' + ((j && j.error) || 'error'); return; }
-    if (j.total) el.textContent = `💾 SD: ${j.free} free / ${j.total} · ${j.percent || '?'}% used · ${j.status}`;
+    if (j.total) el.textContent = `💾 SD: ${j.free} free of ${j.total} · ${j.percent != null ? j.percent : '?'}% used · ${j.status}`;
     else el.textContent = '💾 SD: ' + (j.status || 'unknown');
   } catch (e) {}
 }

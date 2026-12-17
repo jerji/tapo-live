@@ -311,17 +311,47 @@ def _settings_set(privacy=None, alarm=None, motion=None) -> dict:
         return _settings_get_locked()
 
 
+def _parse_bytes(v):
+    """Parse Tapo space strings like '29527900160B' or '27.5GB' into bytes."""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    s = str(v).strip().upper()
+    mult = {"B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
+            "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "TIB": 1024**4}
+    for suf in ("TIB", "GIB", "MIB", "KIB", "TB", "GB", "MB", "KB", "B"):
+        if s.endswith(suf):
+            try:
+                return int(float(s[:-len(suf)].strip()) * mult[suf])
+            except ValueError:
+                return None
+    try:
+        return int(float(s))
+    except ValueError:
+        return None
+
+
 def _sd_info() -> dict:
     with _tapo_lock:
         sd = _tapo().getSDCard()
     if not sd:
         return {"status": "no_sd"}
     info = (sd[0] or {}).get("hd_info_1", {}) or {}
+    total_b = _parse_bytes(info.get("total_space_accurate")) or _parse_bytes(info.get("total_space"))
+    free_b = _parse_bytes(info.get("free_space_accurate")) or _parse_bytes(info.get("free_space"))
+    percent = info.get("percent")
+    # The camera's own percent field is unreliable (reports "0" on a full card);
+    # compute used% from the byte counts instead.
+    if total_b and free_b is not None:
+        percent = round((total_b - free_b) / total_b * 100, 1)
     return {
         "status": info.get("status", "unknown"),
         "total": info.get("total_space"),
         "free": info.get("free_space"),
-        "percent": info.get("percent"),
+        "total_bytes": total_b,
+        "free_bytes": free_b,
+        "percent": percent,
         "type": info.get("type"),
     }
 
