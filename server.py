@@ -43,8 +43,7 @@ CERT = Path(os.environ.get("TL_CERT_PATH", str(HERE / "cert.pem")))
 KEY = Path(os.environ.get("TL_KEY_PATH", str(HERE / "key.pem")))
 AUTH_SECRET_FILE = Path(os.environ.get("TL_AUTH_SECRET_PATH", str(HERE / ".auth_secret")))
 # TL_AUTH: "1" (default) = built-in Basic-auth cookie; "0" = no auth;
-# "voidauth" = VoidAuth ProxyAuth: the browser s
-# session cookie is verified against VoidAuth's /api/authz/auth-request endpoint
+# "voidauth" = VoidAuth ProxyAuth: the browser's session cookie is verified against VoidAuth's /api/authz/auth-request endpoint
 # (TL_VOIDAUTH_URL) which returns Remote-User / Remote-Groups.
 _AUTH_RAW = os.environ.get("TL_AUTH", "1").strip().lower()
 if _AUTH_RAW in ("0", "false", "no", "off", ""):
