@@ -54,7 +54,7 @@ elif _AUTH_RAW in ("voidauth", "proxy"):
 else:
     AUTH_MODE = "basic"
 AUTH_ENABLED = AUTH_MODE != "off"
-# VoidAuth base URL, e.g. http://192.168.1.27:2445 (required for TL_AUTH=voidauth)
+# VoidAuth base URL, e.g. http://voidauth:2445 (required for TL_AUTH=voidauth)
 VOIDAUTH_URL = os.environ.get("TL_VOIDAUTH_URL", "").rstrip("/")
 VOIDAUTH_TTL = 30.0
 _vo_cache: dict = {}
